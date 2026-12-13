@@ -1,0 +1,13 @@
+# skill 集合：只放说明与脚本，产物一律不进库
+__pycache__/
+*.py[cod]
+*.pt
+*.pt.py
+*.npz
+*.npy
+*.mp4
+*.gif
+*.zip
+.DS_Store
+.vscode/
+.idea/
