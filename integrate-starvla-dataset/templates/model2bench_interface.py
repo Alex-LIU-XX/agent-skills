@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Sequence
 
 import numpy as np
+from omegaconf import OmegaConf
 from PIL import Image
 
 from starVLA.model.framework.base_framework import build_framework
@@ -82,12 +83,19 @@ class <<TODO_BENCH_PASCAL>>Policy:
             raise KeyError(f"robot_tag={robot_tag} not in {list(ROBOT_SPECS)}")
         self.spec = ROBOT_SPECS[robot_tag]
         self.stats = _load_norm_stats(checkpoint_path)
-        self.model = build_framework(checkpoint_path=checkpoint_path)
+
+        # build_framework() only takes cfg — reuse the run's config.full.yaml snapshot.
+        run_dir = Path(checkpoint_path).resolve().parents[1]
+        self.cfg = OmegaConf.load(run_dir / "config.full.yaml")
+        self.model = build_framework(self.cfg)
+        # PI-family frameworks expose load_pretrained_checkpoint(); for others
+        # use the same weight-loading path as that framework's eval script.
+        self.model.load_pretrained_checkpoint(str(checkpoint_path))
         self.model.eval()
 
     @property
     def n_action_steps(self) -> int:
-        return self.model.cfg.framework.action_model.action_horizon
+        return self.cfg.framework.action_model.action_horizon
 
     def run_policy(self, obs: dict, prompt: str) -> np.ndarray:
         # 1. images: (H, W, 3) uint8 per camera, in self.spec.image_keys order
