@@ -1,0 +1,13 @@
+# 系统 / 编辑器产物
+.DS_Store
+Thumbs.db
+*~
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+
+# 本地临时文件
+*.log
+*.tmp
