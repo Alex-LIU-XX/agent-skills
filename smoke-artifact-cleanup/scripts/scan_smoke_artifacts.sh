@@ -29,9 +29,9 @@ set -uo pipefail
 # 0. 参数解析
 # ---------------------------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# 宿主仓库根：本 skill 位于 <host-repo>/<skills>/<skill>/scripts/ 下，上推 4 级即宿主仓库根。
+# 宿主仓库根：本 skill 位于 <host-repo>/<skills>/<skill>/scripts/ 下，上推 3 级即宿主仓库根。
 # 注意：本 skill 自身是独立 git 仓库，故不能用 git rev-parse --show-toplevel（会指到 skill 集合根）。
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 
 DATA_ROOT="${DATA_ROOT:-}"
 MIN_AGE_DAYS=1

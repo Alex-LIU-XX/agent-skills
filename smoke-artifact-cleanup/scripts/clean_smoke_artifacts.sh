@@ -30,8 +30,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/scan_smoke_artifacts.sh"
-# 宿主仓库根：本 skill 自身是独立 git 仓库，故上推 4 级取宿主仓库根（勿用 git rev-parse）
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
+# 宿主仓库根：本 skill 自身是独立 git 仓库，故上推 3 级取宿主仓库根（勿用 git rev-parse）
+REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 
 DATA_ROOT="${DATA_ROOT:-}"
 MIN_AGE_DAYS=1
