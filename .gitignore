@@ -1,12 +1,26 @@
+# skill 集合：只放说明与脚本，产物一律不进库
+__pycache__/
+*.py[cod]
+*.pt
+*.pt.py
+*.npz
+*.npy
+*.mp4
+*.gif
+*.zip
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.parquet
+
 # 系统 / 编辑器产物
 .DS_Store
 Thumbs.db
 *~
 *.swp
-
-# Python
-__pycache__/
-*.py[cod]
+.vscode/
+.idea/
 
 # 本地临时文件
 *.log
