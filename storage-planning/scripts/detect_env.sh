@@ -7,7 +7,7 @@
 #   DATA_ROOT（大存储目录）与是否为主存储机。
 #
 # 用法：
-#   bash docs/agent_skills/storage-planning/scripts/detect_env.sh
+#   bash agent_skills/storage-planning/scripts/detect_env.sh
 #
 # 退出码：
 #   0  —— 成功辨识并输出

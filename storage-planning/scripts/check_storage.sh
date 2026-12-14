@@ -8,7 +8,7 @@
 #   assets/        仿真环境资产/基座工具，每个资产一个子目录
 #
 # 用法：
-#   bash docs/agent_skills/storage-planning/scripts/check_storage.sh [DATA_ROOT]
+#   bash agent_skills/storage-planning/scripts/check_storage.sh [DATA_ROOT]
 #     缺省 DATA_ROOT 自动取 detect_env.sh 的输出（学校机 = /data/LXX）
 #
 # 退出码：0 = 全部通过；1 = 发现违规

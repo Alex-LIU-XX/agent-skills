@@ -12,7 +12,7 @@ description: 规范化模型权重 / 数据集 / 仿真环境资产的存储。�
 ## 0. 快速上手
 
 ```bash
-SK=docs/agent_skills/storage-planning
+SK=agent_skills/storage-planning
 # 1) 辨识当前开发机 + 输出 DATA_ROOT
 bash $SK/scripts/detect_env.sh
 # 2) 校验当前 DATA_ROOT 是否符合三层存储规范
@@ -86,7 +86,7 @@ bash $SK/scripts/check_storage.sh /data/LXX  # 或手动指定
 5. **snapshot 完整性**：抽查 `checkpoints/*/snapshots/*/` 软链是否破损。
 
 ```bash
-bash docs/agent_skills/storage-planning/scripts/check_storage.sh
+bash agent_skills/storage-planning/scripts/check_storage.sh
 echo "退出码: $?"   # 0 = PASS(结构合规), 1 = FAIL(有违规)
 ```
 
