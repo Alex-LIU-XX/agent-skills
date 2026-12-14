@@ -2,14 +2,14 @@
 ###############################################################################
 # check_storage.sh — 存储规划 Skill：确定性存储结构校验
 #
-# 校验 DATA_ROOT 是否符合三层存储规范：
+# 校验 DATA_ROOT（默认 /data/LXX）是否符合三层存储规范：
 #   checkpoints/   模型权重，每个模型一个子目录
 #   datasets/      数据集，每个数据集一个子目录（语义名，不带 datasets-- 前缀）
 #   assets/        仿真环境资产/基座工具，每个资产一个子目录
 #
 # 用法：
-#   bash <skills>/storage-planning/scripts/check_storage.sh [DATA_ROOT]
-#     缺省 DATA_ROOT 自动取 detect_env.sh 的输出
+#   bash docs/agent_skills/storage-planning/scripts/check_storage.sh [DATA_ROOT]
+#     缺省 DATA_ROOT 自动取 detect_env.sh 的输出（学校机 = /data/LXX）
 #
 # 退出码：0 = 全部通过；1 = 发现违规
 ###############################################################################
@@ -23,13 +23,7 @@ else
   OUT="$(bash "$(dirname "$0")/detect_env.sh" 2>/dev/null)"
   DATA_ROOT="$(echo "$OUT" | sed -n 's/.*DATA_ROOT[[:space:]]*:[[:space:]]*//p' | head -1)"
 fi
-DATA_ROOT="${DATA_ROOT:-}"
-
-if [ -z "$DATA_ROOT" ]; then
-  echo "[FAIL] 未确定 DATA_ROOT（detect_env.sh 未能辨识环境）"
-  echo "  (可使用命令: bash check_storage.sh <DATA_ROOT> 手动指定)"
-  exit 1
-fi
+DATA_ROOT="${DATA_ROOT:-/data/LXX}"
 
 if [ ! -d "$DATA_ROOT" ]; then
   echo "[FAIL] DATA_ROOT 不存在: $DATA_ROOT"

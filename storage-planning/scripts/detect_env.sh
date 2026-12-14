@@ -7,7 +7,7 @@
 #   DATA_ROOT（大存储目录）与是否为主存储机。
 #
 # 用法：
-#   bash <skills>/storage-planning/scripts/detect_env.sh
+#   bash docs/agent_skills/storage-planning/scripts/detect_env.sh
 #
 # 退出码：
 #   0  —— 成功辨识并输出
@@ -37,7 +37,7 @@ fi
 #
 #   学校服务器：hostname 形如 L6xxx（如 L61010）或含 lab/uni/school/uestc/
 #                 buaa/tp-hkk/dlpc/dgx/store/local 等；且 /data 直接挂本地块
-#                 设备（/dev/nvme*, /dev/sd*）→ 主存储机，DATA_ROOT=/data/<user>
+#                 设备（/dev/nvme*, /dev/sd*）→ 主存储机，DATA_ROOT=/data/LXX
 #   阿里云：     hostname 含 aliyun/alicloud/dsw/ali-，或 /data 挂 CPFS/pas-live
 #   百度云：     hostname 含 baidu/bce/aihc，或 /data 挂 CFS/EFS
 #
@@ -87,11 +87,8 @@ ENV_KIND="$(classify "$HOSTNAME" "$DATA_MOUNTED" "$DATA_SRC")"
 # ---------------------------------------------------------------------------
 # 3. 输出
 # ---------------------------------------------------------------------------
-# 学校主存储机的 DATA_ROOT：默认 /data/<user>，可用 SCHOOL_DATA_ROOT 覆盖
-SCHOOL_DATA_ROOT="${SCHOOL_DATA_ROOT:-/data/$(id -un 2>/dev/null || echo user)}"
-
 case "$ENV_KIND" in
-  school*) DATA_ROOT="$SCHOOL_DATA_ROOT" ; pfx="学校服务器（主存储机）" ;;
+  school*) DATA_ROOT="/data/LXX" ; pfx="学校服务器（主存储机）" ;;
   aliyun)  DATA_ROOT="/data"; pfx="阿里云" ;;
   baidu)   DATA_ROOT="/data"; pfx="百度云" ;;
   *)       DATA_ROOT=""; pfx="未知" ;;
