@@ -12,12 +12,24 @@
 | Skill | 目录 | 解决什么问题 | 触发场景 | 附带脚本 |
 |---|---|---|---|---|
 | **git-commit** | [`git-commit/`](git-commit/) | 原子提交、大文件/数据集拦截、提交信息规范、误提交恢复 | "提交代码"、"整理后提交"、"拆提交"、"清理仓库" | `check_staged.sh`（暂存区守卫，可装 pre-commit hook） |
+| **git-upstream-sync** | [`git-upstream-sync/`](git-upstream-sync/) | 维护 fork 的补丁治理：M/A 判据、补丁登记表、标记区块、merge 同步与冲突处理、M→A 瘦身 | "同步上游"、"拉上游最新"、"上游冲突"、"维护 fork"、"补丁登记"、"上游改了怎么办"、"rebase 到最新" | `list_unregistered_patches.sh`（漏登记检查） |
+| **git-worktree** | [`git-worktree/`](git-worktree/) | 用工作树并行开发：主工作区留在集成分支、一分支一树、每树独立环境、缓存放大盘 | "开个 worktree"、"并行开发两个分支"、"新分支隔离环境"、"工作树"、"切分支不影响当前改动" | `new_worktree.sh`（建树 + 可选装环境） |
 | **repo-layout** | [`repo-layout/`](repo-layout/) | 按文件角色分类归位（tools/scripts/configs/docs/results/logs），把杂乱目录整理成标准结构 | "整理代码"、"整理仓库"、"规范目录"、"代码管理"、"目录乱" | 无（纯规范 + 流程） |
-| **report-spec** | [`report-spec/`](report-spec/) | 仓库 `docs/` 下报告与文档的统一归档规范（分类目录/日期命名/front matter/必备章节/索引维护/自检清单） | "写报告"、"整理文档"、"归档报告"、"补复现报告"、"测试报告"、"优化报告"、"冒烟报告"、"知识笔记" | `templates/report-template.md`（可复制模板） |
+| **report-spec** | [`report-spec/`](report-spec/) | 仓库 `docs/` 下报告与文档的统一归档规范（通用桶 + `projects/<模型>/<仿真/真机/原理>`、命名/日期、front matter、必备章节、索引维护、自检清单与链接校验） | "写报告"、"整理文档"、"归档报告"、"按模型整理"、"仿真/真机文档"、"补复现报告"、"测试报告"、"优化报告"、"冒烟报告"、"知识笔记" | `templates/report-template.md`（可复制模板）、`check_docs.py`（目录/索引/链接校验） |
 | **dataset-integration** | [`dataset-integration/`](dataset-integration/) | 把自有机器人数据集接入训练框架、落成新 benchmark（modality/数据配置/训练 yaml/评测桥模板） | "接入新数据集"、"加个 benchmark"、"用我自己的数据训练"、"写 model2bench interface" | `templates/`（5 个可复制模板） |
+| **dataset-analysis** | [`dataset-analysis/`](dataset-analysis/) | 数据集体检与出报告：对象存储幂等取数、目录名收敛、结构与分布分析、合并一致性、同骨架 Markdown 报告 | "分析数据集"、"数据体检"、"这个包能不能用"、"数据质量"、"出数据报告"、"合并两个包" | `dataset_sanity.py`（结构门禁） |
+| **norm-stats-audit** | [`norm-stats-audit/`](norm-stats-audit/) | 归一化统计量审计：跨度比 r、分辨率/loss 权重/越界/反变换放大、模型空间重算与验收 | "归一化统计量对不对"、"norm stats"、"动作幅度不对"、"换统计量"、"静默变差" | `audit_norm_stats.py`（逐维审计） |
+| **submit-training** | [`submit-training/`](submit-training/) | 跨云训练任务统一提交（预热/自检/监控/训后补救） | "提交训练任务"、"跑一版训练"、"上 GPU 集群训练"、"补评测报告" | `submit_train.sh` 等 5 个脚本 |
+| **ckpt-pull-verify** | [`ckpt-pull-verify/`](ckpt-pull-verify/) | 云端权重拉到本地并验证能加载：云识别、路径推导、选档（无 final 必问人）、sidecar 同档、三校验、注册与探活 | "拉权重"、"下模型"、"云端权重到本地"、"校验 checkpoint"、"权重加载失败"、"部署权重" | `verify_ckpt.sh`（落位与大小校验） |
+| **train-perf-tuning** | [`train-perf-tuning/`](train-perf-tuning/) | 训练吞吐优化方法论：可信基线、算力/等待分诊、L0–L6 分层归因、消变量实验、数值把关、优化报告与负结果地图 | "训练太慢"、"GPU 利用率低"、"MFU 上不去"、"优化训练速度"、"步时抖动"、"写优化报告" | `steady_throughput.py` / `batch_sweep.sh` |
+| **gpu-profiling** | [`gpu-profiling/`](gpu-profiling/) | 性能观测与读数判据：四种利用率、吞吐口径、trace 求和 vs 并集、kernel 名解码、kernel→aten→代码三层归因 | "看 trace"、"kernel 时间花在哪"、"谁在等谁"、"profiler 怎么开"、"占用率低" | `kernel_classify.py` / `trace_span.py` |
+| **gpu-status** | [`gpu-status/`](gpu-status/) | 查询 GPU 使用情况（谁在用卡/跑的什么脚本/按用户汇总/空闲卡）并从训练日志估算剩余时间(ETA)，结果按固定 9 段模板输出 | "看显卡"、"查 GPU"、"谁在用卡"、"显卡使用情况"、"谁在训练"、"训练的脚本"、"训练剩余时间"、"显存占用"、"GPU 利用率"、"找空闲卡" | `gpu_status.py` / `estimate_eta.py` / `trainlog.py` |
+| **error-triage** | [`error-triage/`](error-triage/) | 多进程服务链路现场排错：变化点定层、五级探针逐级放行、只读取证快照、按 PID 杀、症状树与上报六项 | "报错"、"起不来"、"不响应"、"时延高"、"排错"、"现场排查"、"假故障" | `triage_snapshot.sh`（只读取证） |
+| **testing-layers** | [`testing-layers/`](testing-layers/) | 测试分层：五层金字塔（单元/模块 smoke/过拟合/短全链路/完整）、改动→层矩阵、每层判据、门禁、本地 vs 集群 | "改完要跑什么测试"、"测试怎么分层"、"冒烟跑哪层"、"能不能只跑单测"、"PR 门禁" | `suggest_layer.sh`（按改动路径建议层） |
+| **batch-eval** | [`batch-eval/`](batch-eval/) | 批量评测：五步流程、模式与口径、分片进度分母陷阱、误差量级与配对判读 | "批量评测"、"跑评测"、"评测报告"、"成功率对比"、"分片评测"、"两个权重对比" | `eval_progress.py` / `paired_compare.py` |
+| **eval-speed-tuning** | [`eval-speed-tuning/`](eval-speed-tuning/) | 评测吞吐定档：固定窗口测稳态 steps/s、扫每卡并发 × 分片 × 策略副本，按显存/CPU 边界收敛出本机最快配置，识别「0 步假数字」 | "评测太慢"、"最快推理配置"、"测评速度优化"、"吞吐还能提升吗"、"扫并发"、"K 调多少" | `measure_throughput.py`（窗口法吞吐扫描） |
 | **smoke-artifact-cleanup** | [`smoke-artifact-cleanup/`](smoke-artifact-cleanup/) | 扫描 + 清理冒烟/dry-run/canary 产物，多道安全护栏 + 默认预演 | "检查冒烟残留"、"清理冒烟产物"、"腾点磁盘" | `scan_smoke_artifacts.sh` / `clean_smoke_artifacts.sh` |
 | **storage-planning** | [`storage-planning/`](storage-planning/) | 规范化权重/数据集/资产的存储（三层架构 + 环境辨识 + 确定性校验） | "整理存储"、"检查存储结构"、"校验 data 目录规范" | `detect_env.sh` / `check_storage.sh` |
-| **submit-training** | [`submit-training/`](submit-training/) | 跨云训练任务统一提交（预热/自检/监控/训后补救） | "提交训练任务"、"跑一版训练"、"上 GPU 集群训练"、"补评测报告" | `submit_train.sh` 等 5 个脚本 |
 
 > 新增 skill 后**务必更新此表**（第 4 节有检查清单）。
 

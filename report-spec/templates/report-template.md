@@ -1,6 +1,9 @@
 ---
 title: "{{标题：与正文一级标题一致}}"
-category: "{{分类目录名，必须等于所在目录，如 reproduction}}"
+category: "{{顶层桶名：projects | guides | perf | ...}}"
+doc_type: "{{reproduction|testing|optimization|smoke|knowledge|release|incident|guide|index}}"
+model: "{{projects 必填：pi05 | qwenpi | pi06 | cross；通用桶填 null}}"
+environment: "{{projects 必填：knowledge | simulation | real-robot | cross；通用桶填 null}}"
 date: {{YYYY-MM-DD}}
 status: draft
 author: "{{作者}}"
@@ -19,8 +22,10 @@ conventions_exempt: null
 
 <!--
 用法：
-  cp <skills>/report-spec/templates/report-template.md docs/<category>/<slug>_<date>.md
+  cp <skills>/report-spec/templates/report-template.md docs/projects/<model>/<environment>/<topic>/<slug>_<date>.md
+  或 cp ... docs/<bucket>/<slug>_<date>.md（通用桶：model/environment 填 null）
   然后替换所有 {{…}} 占位符；提交前 grep -n "{{" 应为空。
+  category 必须等于相对 docs/ 的第一段目录名；model/environment 必须与 projects/ 下路径一致。
   不适用的章节保留标题并写「不适用：原因」，不要删标题、不要改标题名。
 -->
 
