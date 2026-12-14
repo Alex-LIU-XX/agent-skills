@@ -36,7 +36,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -d "$INSTANCE" ] || { echo "ERROR: 实例目录不存在: $INSTANCE" >&2; exit 1; }
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 # ── 1. 路径抹平: 容器视角 (config.full.yaml 里写死的) → 开发机共享盘 ──────────
 #    ${PRETRAIN_MOUNT}      (pretrain_models)  → ${CFS_HOST}/data

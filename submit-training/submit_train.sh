@@ -62,7 +62,7 @@ done
 [ -n "$PLATFORM" ] && [ -n "$RUN_ID" ] && [ -n "$YAML" ] || {
   sed -n '2,24p' "$0" | grep -E "^#"; exit 1; }
 
-REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 COMMIT_INPUT="${COMMIT:-}"    # 记录用户是否显式传了 commit (precheck 提醒用)
 # ── 个人路径统一约定：一个用户名贯穿所有产物目录 ─────────────────────────────
 TRAINING_USER="${TRAINING_USER:-$(git -C "$REPO_ROOT" config user.name 2>/dev/null | tr 'A-Z' 'a-z' | tr -d ' ')}"

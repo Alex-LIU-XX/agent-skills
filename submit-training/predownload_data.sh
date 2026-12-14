@@ -30,7 +30,7 @@ done
 [ -f "$YAML" ] || { echo "ERROR: yaml 不存在: $YAML" >&2; exit 1; }
 [ -f "$BOS_CRED_FILE" ] || { echo "ERROR: 缺 $BOS_CRED_FILE (对象存储凭证)" >&2; exit 1; }
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 [ -f "$REPO_ROOT/.venv/bin/python" ] || { echo "ERROR: 请在 repo root (目标 commit) 下运行, 且已建 .venv" >&2; exit 1; }
 
 # 生成"本地路径变体 yaml": 容器路径 → 开发机共享盘路径
