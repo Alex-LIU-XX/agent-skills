@@ -7,7 +7,7 @@
 #       三个条件缺一不可，避免误伤正式实验。
 #
 # 用法：
-#   bash docs/agent_skills/smoke-artifact-cleanup/scripts/scan_smoke_artifacts.sh
+#   bash <skills>/smoke-artifact-cleanup/scripts/scan_smoke_artifacts.sh --data-root "$DATA_ROOT"
 #   bash .../scan_smoke_artifacts.sh --include-weights      # 连带权重/数据集文件一起报
 #   bash .../scan_smoke_artifacts.sh --paths-only          # TSV，供 clean 脚本消费
 #   bash .../scan_smoke_artifacts.sh --min-age-days 0      # /tmp 不限年龄
@@ -29,9 +29,11 @@ set -uo pipefail
 # 0. 参数解析
 # ---------------------------------------------------------------------------
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# 宿主仓库根：本 skill 位于 <host-repo>/<skills>/<skill>/scripts/ 下，上推 4 级即宿主仓库根。
+# 注意：本 skill 自身是独立 git 仓库，故不能用 git rev-parse --show-toplevel（会指到 skill 集合根）。
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 
-DATA_ROOT="${DATA_ROOT:-/data/LXX}"
+DATA_ROOT="${DATA_ROOT:-}"
 MIN_AGE_DAYS=1
 REPORT_TMP=1
 INCLUDE_WEIGHTS=0
