@@ -3,7 +3,7 @@
 本目录是**给 AI coding agent 用的技能集合**，每个子目录是一个独立、可复用的 skill：
 一个 `SKILL.md`（说明 + 流程 + 踩坑），加可选的配套脚本。
 
-独立 git 仓库（不随上游 `terrain-grounded-imagination` 分发），便于跨项目复用与单独演进。
+独立 git 仓库（不随任何上游项目分发），便于跨项目复用与单独演进。
 
 ---
 
@@ -12,14 +12,18 @@
 | Skill | 目录 | 解决什么问题 | 触发场景 | 附带脚本 |
 |---|---|---|---|---|
 | **git-commit** | [`git-commit/`](git-commit/) | 原子提交、大文件/数据集拦截、提交信息规范、误提交恢复 | "提交代码"、"整理后提交"、"拆提交"、"清理仓库" | `check_staged.sh`（暂存区守卫，可装 pre-commit hook） |
+| **repo-layout** | [`repo-layout/`](repo-layout/) | 按文件角色分类归位（tools/scripts/configs/docs/results/logs），把杂乱目录整理成标准结构 | "整理代码"、"整理仓库"、"规范目录"、"代码管理"、"目录乱" | 无（纯规范 + 流程） |
 
 > 新增 skill 后**务必更新此表**（第 4 节有检查清单）。
 
 ## 2. 目录约定
 
+> 约定符号：下文 `<skills>` 表示**本集合在你宿主仓库里的位置**（本仓库原名 `agent_skill`，clone 进别的项目后目录名自定，命令里用它代入即可）。
+
 ```
-agent_skill/                     # ← 本仓库根
+<skills>/                        # ← 本集合根
 ├── README.md                    # 总览（本文件）
+├── SKILL_SPEC.md                # 新增 skill 的规范（必读）
 ├── git-commit/                  # 一个 skill = 一个目录，目录名 = frontmatter 的 name
 │   ├── SKILL.md                 # 唯一必需的入口文件
 │   └── check_staged.sh          # 可选：配套脚本，与 SKILL.md 同目录
@@ -31,17 +35,19 @@ agent_skill/                     # ← 本仓库根
 规则：
 
 - **目录名必须等于 `SKILL.md` 的 `name`**，全小写、连字符分词（`git-commit`、`dataset-audit`）。
-- 按**功能域**命名，不按项目命名：`git-commit` ✅、`terrain-grounded-imagination-commit` ❌。
-  项目特有的约定写进 SKILL.md 正文，不要进名字。
+- 按**功能域**命名，不按项目命名：`git-commit` ✅、`<某项目>-commit` ❌。
+  项目特有的约定写进 SKILL.md 正文里「项目约定」一节，不要进名字。
 - 同一家族用统一前缀便于检索：`git-commit` / `git-branch` / `git-release`。
-- 配套脚本放**同目录**，路径引用一律写成 `docs/agent_skill/<skill>/<script>`（从仓库根可直接复制执行）。
+- 配套脚本放**同目录**，路径引用一律写成 `<skills>/<skill>/<script>`（`<skills>` 换成实际目录，从仓库根即可复制执行）。
 
 ## 3. 新增一个 Skill
+
+> 完整规范（命名、frontmatter、通用性铁律、自检清单、提交规范）见 [`SKILL_SPEC.md`](SKILL_SPEC.md)，本节是快速上手。
 
 ### 3.1 脚手架
 
 ```bash
-cd docs/agent_skill
+cd <skills>
 mkdir -p <skill-name>
 $EDITOR <skill-name>/SKILL.md
 ```
@@ -88,7 +94,7 @@ grep -m1 '^name:' <skill>/SKILL.md
 # 3) 脚本真跑一遍（至少在空输入/正常输入下各一次）
 
 # 4) 大文件守卫（本仓库自带）
-bash docs/agent_skill/git-commit/check_staged.sh
+bash <skills>/git-commit/check_staged.sh
 ```
 
 ## 4. 更新清单（改动本仓库时逐条对）
@@ -105,7 +111,7 @@ bash docs/agent_skill/git-commit/check_staged.sh
 本仓库自己也在用 [`git-commit`](git-commit/) 这套规则，dogfooding：
 
 ```bash
-cd docs/agent_skill
+cd <skills>
 bash git-commit/check_staged.sh          # 提交前自检
 git add <skill-name>/                    # 只加这次涉及的 skill 目录
 git commit -F - <<'MSG'
@@ -127,7 +133,7 @@ MSG
 # 例：把本仓库所有 skill 挂到一个运行时技能目录下
 RUNTIME_SKILLS=~/.claude/skills        # 按你的运行时改
 mkdir -p "$RUNTIME_SKILLS"
-for d in docs/agent_skill/*/; do
+for d in <skills>/*/; do
   [ -f "$d/SKILL.md" ] || continue
   ln -sfn "$(cd "$d" && pwd)" "$RUNTIME_SKILLS/$(basename "$d")"
 done
