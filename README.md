@@ -13,6 +13,7 @@
 |---|---|---|---|---|
 | **git-commit** | [`git-commit/`](git-commit/) | 原子提交、大文件/数据集拦截、提交信息规范、误提交恢复 | "提交代码"、"整理后提交"、"拆提交"、"清理仓库" | `check_staged.sh`（暂存区守卫，可装 pre-commit hook） |
 | **repo-layout** | [`repo-layout/`](repo-layout/) | 按文件角色分类归位（tools/scripts/configs/docs/results/logs），把杂乱目录整理成标准结构 | "整理代码"、"整理仓库"、"规范目录"、"代码管理"、"目录乱" | 无（纯规范 + 流程） |
+| **report-spec** | [`report-spec/`](report-spec/) | 仓库 `docs/` 下报告与文档的统一归档规范（分类目录/日期命名/front matter/必备章节/索引维护/自检清单） | "写报告"、"整理文档"、"归档报告"、"补复现报告"、"测试报告"、"优化报告"、"冒烟报告"、"知识笔记" | `templates/report-template.md`（可复制模板） |
 | **dataset-integration** | [`dataset-integration/`](dataset-integration/) | 把自有机器人数据集接入训练框架、落成新 benchmark（modality/数据配置/训练 yaml/评测桥模板） | "接入新数据集"、"加个 benchmark"、"用我自己的数据训练"、"写 model2bench interface" | `templates/`（5 个可复制模板） |
 | **smoke-artifact-cleanup** | [`smoke-artifact-cleanup/`](smoke-artifact-cleanup/) | 扫描 + 清理冒烟/dry-run/canary 产物，多道安全护栏 + 默认预演 | "检查冒烟残留"、"清理冒烟产物"、"腾点磁盘" | `scan_smoke_artifacts.sh` / `clean_smoke_artifacts.sh` |
 | **storage-planning** | [`storage-planning/`](storage-planning/) | 规范化权重/数据集/资产的存储（三层架构 + 环境辨识 + 确定性校验） | "整理存储"、"检查存储结构"、"校验 data 目录规范" | `detect_env.sh` / `check_storage.sh` |
