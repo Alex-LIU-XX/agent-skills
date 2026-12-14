@@ -5,8 +5,9 @@ description: 干净提交规范：一次提交只做一件事（原子提交）�
 
 # git-commit：干净提交（原子提交 + 大文件防护）
 
-> `docs/agent_skill/` 下的 skill 之一，集合总览见 [`../README.md`](../README.md)。
+> 本技能集合下的 skill 之一，总览见 [`../README.md`](../README.md)。
 > 本目录：`SKILL.md`（本文件）+ `check_staged.sh`（暂存区守卫）。
+> 下文 `<skills>` 表示本集合在宿主仓库里的位置（例如 `agent_skill/`），替换后命令即可直接复制执行。
 
 三件事按顺序做：**先分类改动 → 再分批暂存 → 最后自检提交**。任何一步觉得"顺手一起提交吧"都是事故的开始。
 
@@ -25,7 +26,7 @@ git diff --stat                      # 未暂存的
 git diff --cached --stat             # 已暂存的
 
 # 2) 大文件 / 数据 / 密钥拦截（本 skill 自带，有问题返回 1）
-bash docs/agent_skill/git-commit/check_staged.sh
+bash <skills>/git-commit/check_staged.sh
 
 # 3) 确认要提交的确实是代码（不是临时脚本、调试打印）
 git diff --cached --name-only
@@ -46,7 +47,7 @@ git diff --cached --name-only
 cat > .git/hooks/pre-commit <<'HOOK'
 #!/usr/bin/env bash
 # 钩子在仓库根执行；skill 放在别处时用绝对路径
-bash "$(git rev-parse --show-toplevel)/docs/agent_skill/git-commit/check_staged.sh" || exit 1
+bash "$(git rev-parse --show-toplevel)/<skills>/git-commit/check_staged.sh" || exit 1
 HOOK
 chmod +x .git/hooks/pre-commit
 ```
@@ -67,7 +68,7 @@ python3 -c "import ast,sys; [ast.parse(open(f).read()) for f in sys.argv[1:]]" <
 bash -n <script.sh>
 
 # 冒烟：小规模真跑一遍
-python repro/x.py --num_envs 2 --num_steps 20
+python <入口脚本> --num_envs 2 --num_steps 20   # 换成你的入口和小参数
 
 # 有测试就跑
 pytest -q tests/ -k <相关模块>
@@ -88,16 +89,16 @@ git stash push -- <path>     # 保留但移出工作区
 
 ## 2. 怎么拆：一个 feature 一件事
 
-**按"层/关注点"拆，不按文件数量拆。** 典型切分（本仓库实测过的顺序）：
+**按"层/关注点"拆，不按文件数量拆。** 以 ML 实验流水线为例（换成你自己的层）：
 
 ```
-1. feat(collect): 数据采集脚本 + 共用模块
-2. feat(dataset): npz -> LeRobot 转换
-3. feat(train): 训练与离线评估脚本
-4. feat(rollout): 闭环推理服务端 + 客户端
-5. feat(plot): 曲线与视频渲染工具
-6. docs(report): 结果报告
-7. chore(gitignore): 忽略数据集与产物
+1. feat(data):    采集/预处理脚本 + 共用模块
+2. feat(dataset): 数据格式转换
+3. feat(train):   训练与离线评估脚本
+4. feat(serve):   推理服务端 + 客户端
+5. feat(plot):    曲线与可视化工具
+6. docs(report):  结果报告
+7. chore(ignore): 忽略数据集与产物
 ```
 
 四个信号说明该拆：
@@ -113,11 +114,11 @@ git stash push -- <path>     # 保留但移出工作区
 
 ```bash
 # A. 按文件拆（最常用）
-git add repro/collect_vla_data.py repro/vla_common.py
-git commit -m "feat(collect): rollout collector with dual RGB cameras"
+git add <files-of-feature-1>              # 例：git add src/collect.py src/common.py
+git commit -m "feat(collect): <一句话结论>"
 
 # B. 同一文件里按 hunk 拆
-git add -p repro/rollout_vla.py     # y/n/s/e 逐块挑，s 拆更小块
+git add -p <file>                         # y/n/s/e 逐块挑，s 拆更小块
 
 # C. 暂存区挪错了
 git restore --staged <path>         # 只取消暂存，不动工作区
@@ -140,10 +141,10 @@ git reset --soft HEAD~1             # 保留改动到暂存区，重新分组提
 *.mp4
 __pycache__/
 
-# 数据/训练目录（本项目实测写法）
-repro/vla_data/     # 原始 npz + LeRobot 数据集（GB 级）
-repro/vla_logs/     # checkpoint、全量训练状态（单份 5–20 GB）
-repro/videos/       # 渲染产物
+# 数据/产物目录（示例，换成你自己的目录名）
+data/raw/               # 原始数据集（GB 级）
+runs/                   # checkpoint、训练状态（单份数 GB）
+videos/                 # 渲染产物
 ```
 
 ### 3.2 关键陷阱：规则对**已跟踪**文件无效
@@ -151,14 +152,14 @@ repro/videos/       # 渲染产物
 文件一旦被 git 记录过，`gitignore` 不会让它变回未跟踪。必须显式移出索引：
 
 ```bash
-git rm -r --cached repro/vla_data        # 保留磁盘文件，只从索引移除
+git rm -r --cached data/raw                  # 保留磁盘文件，只从索引移除
 git commit -m "chore: stop tracking collected datasets"
 ```
 
 发现"忽略规则没生效"时，先查这个：
 
 ```bash
-git ls-files repro/vla_data | head        # 有输出 = 已跟踪，ignore 无效
+git ls-files data/raw | head                  # 有输出 = 已跟踪，ignore 无效
 git check-ignore -v <path>                # 有输出 = 被哪条规则命中
 ```
 
@@ -210,10 +211,10 @@ Verified: 4 envs x 60 steps -> 7 episodes, 0 falls, frames inspected.
 ```bash
 cd <repo>
 git status --short                       # 1) 有什么改动
-bash docs/agent_skill/git-commit/check_staged.sh    # 2) 空暂存区跑一次（确认规则生效）
+bash <skills>/git-commit/check_staged.sh       # 2) 空暂存区跑一次（确认规则生效）
 # 3) 第一批：最小可工作单元
 git add <files-of-feature-1>
-bash docs/agent_skill/git-commit/check_staged.sh    # 4) 暂存后必跑
+bash <skills>/git-commit/check_staged.sh       # 4) 暂存后必跑
 git diff --cached                        # 5) 逐行看一遍（最难被抓的 bug 在这里）
 git commit -F - <<'EOF'
 feat(scope): one-line conclusion
@@ -242,14 +243,14 @@ git push origin <branch>
 | 仓库很大但工作区看着很小 | 大文件在**历史**里。`git count-objects -vH` 看 `size-pack`，用 `git rev-list --objects --all | git cat-file --batch-check` 找元凶 |
 | 提交后发现漏了一个文件 | 未推送：`git commit --amend --no-edit`；已推送：单独补一个 `fix:` 提交 |
 
-## 7. 本仓库（terrain-grounded-imagination）的约定
+## 7. 项目约定（按你的仓库填写，通用规则已在上面）
+
+留给**项目特有约定**的位置——这里只写"这个仓库和别处不一样"的部分。模板：
 
 | 目录 | 处理 |
 |---|---|
-| `repro/vla_data/` | **忽略** —— 原始 npz（2.6 GB）+ LeRobot 数据集（2.0 GB） |
-| `repro/vla_logs/` | **忽略** —— checkpoint 单份 5–7 GB，全量训练状态单份 20 GB |
-| `repro/videos/` | **忽略** —— 渲染出的 mp4 |
-| `repro/results/` | **提交** —— 结论图（PNG，几十~几百 KB）与评估 JSON |
-| `media/`、`fpm/demo/*.pt` | 上游仓库自带的展示素材，已跟踪，不要误删或覆盖 |
+| `<数据/产物目录>` | **忽略** —— 数据集/checkpoint/渲染，一律不进 git |
+| `<结论证据目录>` | **提交**（或加 `!<dir>` 例外）—— 小体积结论图/评测 json |
+| `<上游自带素材>` | 已跟踪，不要误删或覆盖 |
 
-提交前的经验数字：`repro/vla_logs` 与 `repro/vla_data` 合计 ~16 GB，**任何一次提交让仓库增长超过 5 MB 都该停下来看看**，因为这意味着有产物混进来了。
+填完删掉本模板说明，把 `<...>` 换成真实目录。通用铁律不变：**任何一次提交让仓库增长超过 5 MB 就停下查一查**，多半是产物混进来了。

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Pre-commit guard: fail loudly when the staged set looks like data, weights or build junk.
 #
-# Usage:
-#   bash docs/agent_skill/check_staged.sh             # check the index, exit 1 on problems
-#   SKILL_COMMIT_MAX_MB=2 bash .../check_staged.sh     # lower the per-file size budget
-#   bash docs/agent_skill/check_staged.sh --warn-only  # report but never fail (dry runs)
+# Usage (run from the repo root; replace <skills> with where this collection lives):
+#   bash <skills>/git-commit/check_staged.sh             # check the index, exit 1 on problems
+#   SKILL_COMMIT_MAX_MB=2 bash <skills>/git-commit/check_staged.sh   # lower the per-file size budget
+#   bash <skills>/git-commit/check_staged.sh --warn-only  # report but never fail (dry runs)
 #
 # Checks
 #   1. per-file staged size (default 5 MB)
