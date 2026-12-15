@@ -38,6 +38,8 @@ UPSTREAM_ROOT = {
     "PR_readme.md",
     "CONTRIBUTING.md",
 }
+# 本地唯一真源（gitignore，不入库），允许位于 docs/ 根级；链接用 storage.md
+LOCAL_ROOT_ALLOWED = {"storage.md"}
 ALLOWED_MODELS = {"pi05", "qwenpi", "pi06"}
 ALLOWED_ENVS = {"knowledge", "simulation", "real-robot"}
 DOC_TYPES = {
@@ -158,8 +160,13 @@ def check_taxonomy(docs: Path, rep: Report) -> None:
             if d.name not in ALLOWED_BUCKETS:
                 rep.err(f"未知顶层目录: {d}（合法桶: {sorted(ALLOWED_BUCKETS)}）")
             continue
-        if d.suffix == ".md" and d.name not in UPSTREAM_ROOT and d.name != "README.md":
-            rep.err(f"docs/ 根级只允许上游文档与 README.md，发现: {d}")
+        if (
+            d.suffix == ".md"
+            and d.name not in UPSTREAM_ROOT
+            and d.name not in LOCAL_ROOT_ALLOWED
+            and d.name != "README.md"
+        ):
+            rep.err(f"docs/ 根级只允许上游文档、storage.md 与 README.md，发现: {d}")
 
     proj = docs / "projects"
     if not proj.is_dir():

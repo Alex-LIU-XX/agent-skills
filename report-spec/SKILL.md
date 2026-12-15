@@ -465,6 +465,7 @@ python3 agent_skills/report-spec/check_docs.py docs
 
 - **上游根级文档**（`faq.md`、`model_zoo.md`、`WM4A.md`、`starVLA_guideline.md`、`branching_strategy.md`、`PR_readme.md`、`CONTRIBUTING.md`）
   保持原位，不改名、不加 front matter，不适用本规范的文件名/结构要求；
+- **`docs/storage.md`** 是 `storage-planning` skill 写入的本地存储规范 SSoT（gitignore，不入库），允许位于 `docs/` 根级；从 `docs/README.md` 链接时写 `storage.md`，不要写 `../storage.md`；
 - 原 `docs/zerith/` 下历史文档已于 2026 年按「通用桶 + 模型×环境」重组并迁入新目录；
   **存量中文文件名与内层中文目录保留原名**，不强制追溯改名；它们可暂不补 front matter（脚本仅告警），
   **下次实质性修改时应补齐并遵守新规范**；
