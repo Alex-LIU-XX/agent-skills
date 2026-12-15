@@ -1,7 +1,7 @@
 ---
 title: "{{标题：与正文一级标题一致}}"
 category: "{{顶层桶名：projects | guides | perf | ...}}"
-doc_type: "{{reproduction|testing|optimization|smoke|knowledge|release|incident|guide|index}}"
+doc_type: "{{reproduction|testing|optimization|smoke|knowledge|release|incident|guide|index|survey}}"
 model: "{{projects 必填：pi05 | qwenpi | pi06 | cross；通用桶填 null}}"
 environment: "{{projects 必填：knowledge | simulation | real-robot | cross；通用桶填 null}}"
 date: {{YYYY-MM-DD}}

@@ -25,6 +25,7 @@ ALLOWED_BUCKETS = {
     "perf",
     "data-analysis",
     "reports",
+    "survey",
     "projects",
     "local",  # 本地存档（gitignore），允许存在
 }
@@ -49,6 +50,7 @@ DOC_TYPES = {
     "incident",
     "guide",
     "index",
+    "survey",
 }
 STATUSES = {"draft", "review", "final", "superseded"}
 REQUIRED_FM = ["title", "category", "doc_type", "date", "status", "author"]

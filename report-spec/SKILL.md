@@ -62,6 +62,7 @@ docs/
 ├── perf/                     # 跨模型性能：GPU 分析 / 训练调优 / QwenPI_v3 系列 / DeltaNet
 ├── data-analysis/            # 数据集分析手册 + 报告样例 + viewer 脚本
 ├── reports/                  # 阶段性训练战役报告（跨模型时间线）
+├── survey/                   # 论文调研/技术综述（可复现导向，配合 research-survey skill）
 └── projects/                 # 模型专题（新增项目文档都放这里）
     ├── README.md             # 模型 × 环境矩阵
     ├── pi05/
@@ -89,6 +90,7 @@ docs/
 | `perf/` | 性能 | 跨模型性能分析手册、调优案例、性能报告 | 「优化吞吐」「查 MFU」 |
 | `data-analysis/` | 数据分析 | 数据集下载/分析手册、样例报告、viewer 工具 | 「分析这份数据集」 |
 | `reports/` | 阶段报告 | 训练战役/阶段性日志（跨模型） | 「这周训练战役总结」 |
+| `survey/` | 调研 | 论文调研/技术综述（可复现导向，需官方代码） | 「调研这个方向」「写文献综述」「找有代码的论文」 |
 | `projects/<model>/knowledge/` | 模型原理 | 该模型结构、机制、论文讲解 | 「搞懂 π0.5 前向」 |
 | `projects/<model>/simulation/` | 仿真环境 | 该模型在仿真 benchmark 上的训练/评测/冒烟 | 「RoboTwin 上跑评测」 |
 | `projects/<model>/real-robot/` | 真机实验 | 该模型在真机平台上的训练/部署/回放/采集 | 「UMI 真机部署」 |
@@ -106,6 +108,7 @@ docs/
   真机训练/部署/回放/采集 → `real-robot/<平台>/`。跨模型平台（UMI、天机部署）按**实际使用的模型**归入对应模型的 `real-robot/`，
   若确为混合模型共用，文档放主模型目录并在另一模型 README 里加链接说明。
 - **报告类型由 front matter `doc_type` 区分**，不替代目录分类；例如 pi05 的冒烟报告放 `projects/pi05/...` 且 `doc_type: smoke`。
+- **论文调研报告** → `docs/survey/`，`doc_type: survey`；按 `<skills>/research-survey/SKILL.md` 的检索、代码核验与模板流程执行，无官方代码的论文不入正文。
 - 冒烟 vs 测试：只验证「能不能跑通」→ `doc_type: smoke`；有断言、通过率、用例矩阵 → `doc_type: testing`。
 - 复现 vs 冒烟：对齐官方声称指标 → `doc_type: reproduction`；只验证链路能跑 → `doc_type: smoke`。
 - 优化 vs 测试：有 before/after 对比表 → `doc_type: optimization`；只有是否通过 → `doc_type: testing`。
@@ -196,7 +199,7 @@ python3 agent_skills/report-spec/check_docs.py docs
 ---
 title: "示例项目 单卡复现报告"     # 必填，与正文一级标题一致
 category: projects                # 必填，顶层桶名：projects | guides | perf | ...
-doc_type: reproduction            # 必填：reproduction|testing|optimization|smoke|knowledge|release|incident|guide|index
+doc_type: reproduction            # 必填：reproduction|testing|optimization|smoke|knowledge|release|incident|guide|index|survey
 model: pi05                       # projects 下必填：pi05 | qwenpi | pi06 | cross；通用桶省略或 null
 environment: simulation           # projects 下必填：knowledge | simulation | real-robot | cross；通用桶省略或 null
 date: 2026-12-11                  # 必填，ISO 8601，与文件名后缀一致
@@ -223,7 +226,7 @@ conventions_exempt: null          # 仅有例外时填写原因（如 legacy 保
 
 ## 5. 必备章节（通用骨架）
 
-### 5.1 报告类型（`doc_type` ∈ reproduction/testing/optimization/smoke/knowledge/release/incident）
+### 5.1 报告类型（`doc_type` ∈ reproduction/testing/optimization/smoke/knowledge/release/incident/survey）
 
 固定 9 节，编号与标题保持一致，便于跨报告对比：
 
@@ -321,6 +324,12 @@ conventions_exempt: null          # 仅有例外时填写原因（如 legacy 保
 - 影响面：范围、时长、数据损失；
 - 根因（技术根因 + 流程根因）；
 - 改进项：责任人 + 期限 + 验证方式。
+
+**调研（survey）**
+- 使用 `<skills>/research-survey/templates/survey-report.md`，正文保留 S1–S9 标题；
+- 必须包含论文筛选总表、逐篇论文卡片（论文链接 + 官方代码链接 + 代码核验 + 关键结果 + 局限）、横向对比、趋势/空白与复现建议；
+- 每篇论文必须有可访问的官方代码；无代码论文只计入筛选统计，不进入正文与推荐；
+- 校验命令：`validate_survey.py`（报告硬门槛）+ `verify_links.py --report`（外链/GitHub 元数据）。
 
 ### 6.2 按模型专题（`projects/<model>/<environment>/`）
 
@@ -430,6 +439,7 @@ conventions_exempt: null          # 仅有例外时填写原因（如 legacy 保
 - [ ] 敏感信息已脱敏
 - [ ] `docs/README.md` 索引已更新；项目文档同步更新模型 README
 - [ ] 所有相对链接有效；长文档已加 TOC；文档可从 `docs/README.md` 逐级到达
+- [ ] 调研报告（`doc_type: survey`）：每篇正文论文都有论文链接 + 官方代码链接，`validate_survey.py` 与 `verify_links.py` 通过；无代码论文未进入正文
 
 ### 11.1 一键校验脚本
 
