@@ -22,7 +22,8 @@
 | **norm-stats-audit** | [`norm-stats-audit/`](norm-stats-audit/) | 归一化统计量审计：跨度比 r、分辨率/loss 权重/越界/反变换放大、模型空间重算与验收 | "归一化统计量对不对"、"norm stats"、"动作幅度不对"、"换统计量"、"静默变差" | `audit_norm_stats.py`（逐维审计） |
 | **submit-training** | [`submit-training/`](submit-training/) | 跨云训练任务统一提交（预热/自检/监控/训后补救） | "提交训练任务"、"跑一版训练"、"上 GPU 集群训练"、"补评测报告" | `submit_train.sh` 等 5 个脚本 |
 | **ckpt-pull-verify** | [`ckpt-pull-verify/`](ckpt-pull-verify/) | 云端权重拉到本地并验证能加载：云识别、路径推导、选档（无 final 必问人）、sidecar 同档、三校验、注册与探活 | "拉权重"、"下模型"、"云端权重到本地"、"校验 checkpoint"、"权重加载失败"、"部署权重" | `verify_ckpt.sh`（落位与大小校验） |
-| **train-perf-tuning** | [`train-perf-tuning/`](train-perf-tuning/) | 训练吞吐优化方法论：可信基线、算力/等待分诊、L0–L6 分层归因、消变量实验、数值把关、优化报告与负结果地图 | "训练太慢"、"GPU 利用率低"、"MFU 上不去"、"优化训练速度"、"步时抖动"、"写优化报告" | `steady_throughput.py` / `batch_sweep.sh` |
+| **train-infra** | [`train-infra/`](train-infra/) | 训练基础设施审计与补齐：YAML 参数入口与模型权重加载生效校验、bash 启动器、产物/冒烟存储合规（对照 storage-planning 的 `docs/storage.md`）、训练完成固定最终报告（含开环测试/权重位置/数据集/基本参数） | "检查训练代码"、"训练入口"、"YAML 参数加载"、"模型权重加载"、"写训练启动脚本"、"训练产物落盘"、"训练最终报告"、"补齐训练 infra" | `templates/training-final-report-template.md`（固定最终报告模板，含开环测试）；`scripts/check_final_report.sh`（终报结构校验） |
+| **train-perf-tuning** | [`train-perf-tuning/`](train-perf-tuning/) | 训练吞吐优化方法论：可信基线、算力/等待分诊、L0–L7 分层归因（含 FlashAttention/CUDA 算子与开源加速方案）、消变量实验、数值把关、优化报告与负结果地图 | "训练太慢"、"GPU 利用率低"、"MFU 上不去"、"优化训练速度"、"步时抖动"、"FlashAttention 没生效"、"算子优化"、"开源加速方案"、"写优化报告" | `steady_throughput.py` / `batch_sweep.sh`；`open-source-accelerators.md`（开源方案速查） |
 | **gpu-profiling** | [`gpu-profiling/`](gpu-profiling/) | 性能观测与读数判据：四种利用率、吞吐口径、trace 求和 vs 并集、kernel 名解码、kernel→aten→代码三层归因 | "看 trace"、"kernel 时间花在哪"、"谁在等谁"、"profiler 怎么开"、"占用率低" | `kernel_classify.py` / `trace_span.py` |
 | **gpu-status** | [`gpu-status/`](gpu-status/) | 查询 GPU 使用情况（谁在用卡/跑的什么脚本/按用户汇总/空闲卡）并从训练日志估算剩余时间(ETA)，结果按固定 9 段模板输出 | "看显卡"、"查 GPU"、"谁在用卡"、"显卡使用情况"、"谁在训练"、"训练的脚本"、"训练剩余时间"、"显存占用"、"GPU 利用率"、"找空闲卡" | `gpu_status.py` / `estimate_eta.py` / `trainlog.py` |
 | **error-triage** | [`error-triage/`](error-triage/) | 多进程服务链路现场排错：变化点定层、五级探针逐级放行、只读取证快照、按 PID 杀、症状树与上报六项 | "报错"、"起不来"、"不响应"、"时延高"、"排错"、"现场排查"、"假故障" | `triage_snapshot.sh`（只读取证） |
@@ -34,6 +35,10 @@
 | **training-status** | [`training-status/`](training-status/) | 临时记录并查询对话中启动的模型训练：按固定模板写 `<训练名>_<时间>.md`（启动时间/执行命令/时长/结束时间/GPU/规划/排队），同步到 docs 子目录与公共目录，训练完成自动清理并保留最近一次摘要 | "启动训练"、"记录这次训练"、"现在在训练什么"、"最近一次训练"、"训练状态"、"还要多久"、"几张卡"、"有没有排队" | `training_status.py`（record/update/finish/show/prune + selftest）；`templates/training-status.md` / `training-board.md` |
 
 > 新增 skill 后**务必更新此表**（第 4 节有检查清单）。
+>
+> **训练类 skill 推荐使用顺序**：先 [`storage-planning`](storage-planning/) 确定/检查存储规范（`docs/storage.md`）→
+> 再 [`train-infra`](train-infra/) 审计并补齐训练 infra（YAML 参数入口与权重加载、bash 启动器、存储合规、最终报告与开环测试）→
+> 最后 [`train-perf-tuning`](train-perf-tuning/) 做训练吞吐优化。infra 未对齐前不做加速优化。
 
 ## 2. 目录约定
 
@@ -96,7 +101,7 @@ description: <一句话说清"做什么 + 什么时候用">。当用户要求"<�
 | `name` | 与目录同名，全小写连字符 |
 | `description` | **必须包含触发条件**——agent 靠它决定是否加载；写用户会说的话（"提交代码"而不是"vcs operation"） |
 | 正文 | 优先写**可执行的命令与判据**，少写原则；每条规则最好有反例 |
-| 长度 | 150–300 行为宜；超过 300 行说明该拆成两个 skill |
+| 长度 | **不限**；以把要求、流程、判据和踩坑说清楚为准，不以行数拆分 skill |
 | 脚本 | 必须能独立运行、有 `--help`/注释、失败返回非 0、在 skill 内自验证过 |
 | 绝对路径 | 禁止写死个人路径；用 `git rev-parse --show-toplevel` / `$(dirname "$0")` 推导 |
 
@@ -162,6 +167,6 @@ done
 
 ## 7. 维护
 
-- 一个 skill 变得太长（> 300 行）或承担两件事时，拆成两个目录。
+- 一个 skill 承担两件不相干的事时，拆成两个目录；篇幅长本身不是拆分理由（长度不限）。
 - 废弃 skill：先在清单表标 `(deprecated, 见 <替代>)`，保留一个提交周期后再删目录。
 - 本仓库不引入构建/依赖管理；脚本只依赖 POSIX shell 与 `git`，Python 脚本用标准库。
