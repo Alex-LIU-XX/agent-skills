@@ -1,105 +1,251 @@
 ---
 name: storage-planning
-description: 规范化模型权重 / 数据集 / 仿真环境资产的存储。自动辨识当前开发环境（学校服务器 / 阿里云 / 百度云，hostname + /data 挂载点双判定），维护 /data/LXX 三层存储架构（checkpoints/datasets/assets），并用确定性脚本校验存储是否合规。当用户要求"整理存储 / 检查存储结构 / 校验 data 目录规范"时使用。
+description: 规范化模型权重 / 数据集 / 环境资产等大文件的存储位置。首次使用时先向使用者询问项目存储规范（主动提醒权重/数据集/资产包/冒烟产物/推理可视化等常见文件夹），落成仓库内 docs/storage.md 作为唯一真源；之后每次使用都读取该文档做结构校验与内容错放告警（如数据集出现在权重目录），发现不合规时提示使用者是否协助处理，并统计汇报当前模型权重与数据集数量。当用户要求"整理存储 / 检查存储结构 / 校验 data 目录规范 / 存储路径怎么放 / 配置存储规范 / 统计模型和数据集"时使用。
 ---
 
-# 存储规划（三层架构 + 环境辨识 + 确定性校验）
+# storage-planning：项目存储规范（一次确认，文档为真源）
 
-> 覆盖三个开发机：**学校服务器**（主存储机）/ **阿里云** / **百度云**。
-> 主存储路径：学校机 = `/data/LXX`。
-> 本 skill 目录：`SKILL.md` / `scripts/detect_env.sh`（环境辨识）/ `scripts/check_storage.sh`（结构校验）。
+> 为什么需要：存储根目录、分类目录和命名规则因项目 / 机器而异，写死在 skill 里就无法通用。
+> 本 skill 只规定**流程与判据**；具体信息由使用者确认后写进项目自己的 `docs/storage.md`，后续一律查它。
+> 本 skill 目录：`SKILL.md` / `templates/storage.md`（规范文档模板）/ `scripts/check_storage.sh`（结构校验）。
 
-## 0. 快速上手
+## 0. 铁律
+
+1. **唯一真源是 `<repo>/docs/storage.md`**。动手前先找它：存在就读全文；不存在就走「首次配置」。
+   **禁止猜路径、禁止写死个人路径、禁止把具体项目路径补进本 skill 正文。**
+2. **首次配置必须先问人、再写文档**。使用者确认前，不新建、不移动、不删除任何存储目录。
+3. **具体路径只存在于本地项目文档里（可能含隐私路径）**，绝不写进本 skill 正文/脚本/公开仓库；
+   本 skill 内只出现 `<占位符>` 或通用词。脚本通过本地 `docs/storage.md` 的 `storage-config` 块获取
+   `root` / `tiers` 等参数，不需要在命令行重复硬编码。
+4. **改规范顺序**：先改 `docs/storage.md` → 再核对或迁移磁盘目录 → 最后跑校验脚本。
+5. **迁移 / 删除前先确认安全**：无进程占用（cwd 在该目录内）、无 git 跟踪；不确定时只报告差异，
+   让人决定删什么、以哪边为准。
+6. **文档与磁盘不一致时**：贴出「文档期望 vs 实际」的差异清单，问使用者以哪个为准，不要擅自"修正"。
+7. **每次再次使用先审计再操作**：读文档 → 跑 `check_storage.sh` 与 `storage_stats.sh` →
+   有 FAIL / WARN 先告警并询问是否协助处理（确认前不迁移 / 改名 / 删除）→ 最后才落位，并汇报最新统计。
+
+## 1. 流程 A — 定位文档，缺失则首次配置
+
+### 1.1 先找存储规范文档
 
 ```bash
-SK=agent_skills/storage-planning
-# 1) 辨识当前开发机 + 输出 DATA_ROOT
-bash $SK/scripts/detect_env.sh
-# 2) 校验当前 DATA_ROOT 是否符合三层存储规范
-bash $SK/scripts/check_storage.sh            # 自动取 DATA_ROOT
-bash $SK/scripts/check_storage.sh /data/LXX  # 或手动指定
+REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+DOC="$REPO/docs/storage.md"
+[ -f "$DOC" ] && echo "FOUND: $DOC" || echo "MISSING: $DOC"
 ```
 
-## 1. 环境辨识（detect_env.sh）
+- **FOUND** → 读全文，按 §2 执行。
+- **MISSING** → 走 §1.2 首次配置，不要跳过询问直接整理。
 
-通过 **hostname 关键字 + `/data` 挂载点**双重判定当前开发机，输出环境标识与 `DATA_ROOT`：
+### 1.2 首次配置：一次问齐（询问清单）
 
-| 环境 | hostname 特征关键字 | /data 挂载特征 | DATA_ROOT |
-|---|---|---|---|
-| 学校服务器（主存储） | `Lxxxx`、`lab/uni/school/uestc/buaa/tp-hkk/dgx...` | /data 挂本地块设备 | `/data/LXX` |
-| 阿里云 | `aliyun/alicloud/dsw/ali-` | /data 为 CPFS/OSS 类 | `/data` |
-| 百度云 | `baidu/bce/aihc` | /data 为 CFS/EFS 类 | `/data` |
+向使用者一次问清下列各项；**缺失项不要自己编**（可记「待定」并说明影响）。
+如果使用者已经给出现成规范，按他给的填，不必逐项重问。
 
-> hostname 无法区分时，回退用 `/data` 挂载设备字符串判断；新增开发机时在 `classify()` 中补关键字即可。
-
-## 2. 三层存储规范
-
-`DATA_ROOT` 顶层**只允许**三大功能目录：
-
-```
-/data/LXX
-├── checkpoints/   模型权重 —— 每个模型一个子目录，子目录内直接放权重
-│   ├── VLA-Adapter/
-│   ├── openvla-7b/
-│   ├── siglip-so400m-patch14-224/     ← 语义名（非 models--Org--Name）
-│   ├── _hf-meta/                      ← HF 模型元数据缓存（无权重，勿删）
-│   └── ...
-├── datasets/      数据集 —— 每个数据集一个子目录，子目录内直接放数据
-│   ├── gsm8k/
-│   ├── libero/
-│   ├── piper/                      ← 同类数据集分组目录（piper* 系列）
-│   │   ├── piper_pick_banana_50/
-│   │   └── piper-pick-place-banana/
-│   ├── aloha_sim_transfer_cube_human/
-│   └── ...
-└── assets/        仿真环境资产 / 基座工具 —— 每个资产一个子目录
-    ├── CALVIN-ABC-Pro/
-    ├── openai-mirror/
-    └── ...
-```
-
-### 归类规则表
-
-| 内容 | 归入目录 | 判定示例 |
+| # | 要问的项 | 说明 / 示例 |
 |---|---|---|
-| 模型/训练权重 | `checkpoints/` | VLA-Adapter, openvla-7b, qwen2.5-0.5b |
-| 基座预训练模型 | `checkpoints/` | prism-qwen25-..., openvla-7b |
-| 视觉编码器权重 | `checkpoints/` 或 `assets/` | SigLIP→checkpoints；CLIP(ViT-B-32)→assets |
-| 训练/评测数据集 | `datasets/` | libero, aloha_sim, piper_pick_banana |
-| 仿真环境场景/评测环境 | `assets/` | CALVIN-ABC-Pro |
-| HF 模型元数据缓存 | `checkpoints/_hf-meta/` | 仅 `refs/` 指针，无权重 |
+| 1 | **存储根目录** | 绝对路径；多台机器路径不同就逐台列「机器/环境 → 根目录」 |
+| 2 | **顶层分类目录** | 如 `<tier-a>/`、`<tier-b>/`、`<tier-c>/` 以及各自职责（叫法由使用者定，不预设三层） |
+| 3 | **归类规则** | 每类内容放哪：内容类型 → 分类目录 → 判定示例（表格） |
+| 4 | **命名规则** | 语义名？是否允许分组子目录？哪些前缀禁止？ |
+| 5 | **豁免与特例** | 免检目录 / 忽略的名字 / 允许软链的位置 / 特殊占位文件 |
+| 6 | **硬约束** | 顶层是否只允许分类目录？是否禁止顶层散文件、未归类目录、软链？ |
+| 7 | **额外校验开关** | 是否检查破损软链？禁止前缀扫描到第几层？ |
 
-### 命名规则
-- **一个子目录一个主体**，目录名用**语义化名字**，不带 HF 前缀：`models--Org--Name` → `Name`，`datasets--Org--Name` → `Name`。
-- **同类可分组**：同一机器人/项目的多份数据集可归入分组子目录（如 `datasets/piper/` 下放 `piper*` 系列），组内仍按语义名命名。
-- 数据/权重直接放在对应子目录内（`.safetensors/.pt/.ckpt/.pth` 或 `.parquet/.arrow/.h5`，或 HF 的 `blobs/ + snapshots/` 结构）。
-- **禁止**：顶层散落文件 / 软链 / 未归类目录；数据集目录（含分组内层级）带 `datasets--` 前缀。
+### 1.2.1 必须主动提醒的常见基本分类
+
+问规范时，**主动提醒使用者**下面这些是存储里最常见的顶层文件夹（名称可按项目习惯改，
+**只创建使用者确认的**，不要擅自全建）；逐项问清"要不要用这个分类 / 叫什么 / 现在建还是用到再建"：
+
+| 常见分类 | 典型内容 | 示例目录名 |
+|---|---|---|
+| 模型权重文件夹 | 训练权重、基座预训练模型、视觉编码器等 | `checkpoints/` |
+| 数据集文件夹 | 训练 / 评测数据集（LeRobot、RLDS 等） | `datasets/` |
+| 数据集资产包 / 仿真环境资产文件夹 | 数据集附属资产包、仿真场景、基座工具 | `assets/` |
+| 冒烟测试产物文件夹 | smoke / dry-run / canary 产物，便于定期集中清理 | `smoke/` |
+| 推理产物 / 可视化文件夹 | 推理输出、可视化视频、渲染帧、评测可视化结果 | `outputs/` 或 `videos/` |
+| 训练运行 / 日志文件夹（可选） | 训练 run 目录、日志、摘要类小产物 | `runs/` |
+
+> 这些是**建议清单不是强制结构**：使用者可以合并、改名、增删；但至少要问过一遍，
+> 避免漏掉"冒烟产物往哪放""可视化视频往哪放"这类问题。
+
+可以直接这样问使用者：
+
+```text
+请确认本项目的存储规范（我据此生成 docs/storage.md）：
+1) 存储根目录（绝对路径；多机请分别列出）：
+2) 顶层分类目录及职责。常见的可以选：
+   - 模型权重（如 checkpoints/）
+   - 数据集（如 datasets/）
+   - 数据集资产包 / 仿真环境资产（如 assets/）
+   - 冒烟测试产物（如 smoke/）
+   - 推理产物 / 可视化视频（如 outputs/）
+   - 训练运行 / 日志（可选，如 runs/）
+   你要用哪些？名称沿用还是改？要不要现在创建空目录？
+3) 归类规则（什么内容放哪个目录）：
+4) 命名规则（语义名/分组/禁止前缀）：
+5) 豁免与特例：
+6) 硬约束（顶层是否只允许分类目录、是否禁止散文件/软链）：
+7) 是否需要检查破损软链、禁止前缀扫描深度：
+8) 确认要用的顶层目录，是否现在创建空目录？
+```
+
+### 1.3 生成 `docs/storage.md`（必须由脚本渲染模板）
+
+```bash
+# 交互式：脚本逐项询问 root / tiers / 角色 / 规则等
+bash <skills>/storage-planning/scripts/init_storage_doc.sh
+
+# 或非交互式：把 §1.2 确认的值作为参数传入
+bash <skills>/storage-planning/scripts/init_storage_doc.sh \
+  --root "<storage-root>" \
+  --tiers "<tier-a>,<tier-b>,<tier-c>" \
+  --weights-tiers "<weights-tier>" \
+  --datasets-tiers "<dataset-tier>" \
+  --env-note "<环境/挂载说明>" \
+  --non-interactive
+# 对使用者确认"现在创建"的缺失分类目录可加 --create-dirs
+```
+
+- 脚本渲染 `templates/storage.md` 并写入 `<repo>/docs/storage.md`；**不要手抄模板或手写文档**；
+- 目标文档已存在时脚本默认拒绝覆盖：先读、比对差异，按铁律 6 询问，确需重建才加 `--force`；
+- 脚本不会自动创建存储根目录；只创建使用者确认过的缺失分类目录（交互确认或 `--create-dirs`）；
+  使用者选择"用到再建"的目录不要写进 `tiers`，等真正创建时再补文档并校验；
+- 生成后可按项目实际编辑正文的归类示例 / 命名规则 / 豁免，但 `storage-config` 块必须保持真实有效；
+- 若仓库有 `docs/README.md` 索引，顺手补一行指向 `storage.md`（有专门的文档归档规范就按它来）；
+- 写完跑校验与统计（§3），确认 PASS 或把 FAIL 项列给使用者。
+
+## 2. 流程 B — 再次使用（先审计 → 再统计 → 后操作）
+
+**每次再次使用本 skill（`docs/storage.md` 已存在）都按下面顺序：先读文档，再审计与统计，最后才落位。**
+不要跳过审计直接整理或写入。
+
+### 2.1 读文档 + 审计当前存储是否符合规范
+
+1. 读 `docs/storage.md`（唯一真源），确认 `root` / `tiers` / 归类与命名规则。
+2. 跑确定性校验（自动读文档配置）：
+
+   ```bash
+   bash <skills>/storage-planning/scripts/check_storage.sh
+   ```
+
+3. 按审计结果处理：
+
+   | 结果 | 动作 |
+   |---|---|
+   | `exit 2` | 配置问题（文档缺失 / 占位符未填 / 参数错）：先按 §1 修复配置，**不要改磁盘** |
+   | `exit 1` 或有 `WARN` | **向使用者发出警告**：逐条列出 FAIL / WARN、所在路径、建议怎么处理；**询问是否处理**，等待确认后再动手 |
+   | `exit 0` 且无 WARN | 报告「当前存储符合规范」 |
+
+   典型需要警告并协助处理的情况：
+
+   - 顶层出现散落文件 / 软链 / 未归类目录；
+   - 分类目录顶层散放文件；
+   - 目录名命中文档里的 `forbidden_prefixes`；
+   - 存在破损软链；
+   - **内容错放**：模型权重目录里出现数据集特征（`meta/info.json`、`episodes/`、`*.parquet` 等），
+     或数据集目录里出现权重文件（`*.pt/.pth/.ckpt/.safetensors/.onnx` 等）。
+
+   **询问与协助处理约定**：
+
+   - 先给出建议方案（如「把 `<path>` 移到 `<tier>/<name>`」「把 `<name>` 改成语义名」「删掉破损软链」），
+     以及影响（涉及大小、是否有进程占用）；**使用者确认前绝不移动 / 改名 / 删除**；
+   - 使用者同意后：检查无进程占用（`/proc/*/cwd` 或 `lsof`）与无 git 跟踪 →
+     执行迁移 / 改名 / 创建确认过的目录 → 更新文档引用（如正文示例、配置）→ **重跑校验确认 PASS**；
+   - 使用者选择暂不处理：保持原样，在报告里记录「未决告警」清单，下次再提示。
+
+### 2.2 统计模型权重与数据集
+
+```bash
+bash <skills>/storage-planning/scripts/storage_stats.sh          # 汇总
+bash <skills>/storage-planning/scripts/storage_stats.sh --list   # 附每个条目及大小
+```
+
+向使用者汇报：**当前模型权重 N 个、数据集 M 个**（各附总占用），以及其它分类目录
+（如资产包、冒烟产物等）的条目数与占用。条目数口径 = 分类目录的直接子项数（每个模型/数据集/资产算一个）。
+
+### 2.3 执行本次请求的存储操作
+
+1. 按 `docs/storage.md` 的归类规则确定落位目录与命名，不确定就问，不塞进"临时"或顶层。
+2. 迁移 / 删除前确认无进程占用与 git 跟踪；移动后同步更新引用路径。
+3. 操作完成后重跑 `check_storage.sh` 与 `storage_stats.sh`，汇报：做了什么 / 目标路径 / 校验结果 / 最新统计 / 未决差异。
 
 ## 3. 确定性校验（check_storage.sh）
 
-校验 5 项，输出 PASS/FAIL 与违规清单，退出码机器可读：
-
-1. **顶层结构**：只允许 `checkpoints/datasets/assets`；散文件、软链、未归类目录均 FAIL。
-2. **checkpoints**：每个子项必须是目录（禁止顶层散权重），内部应有权重文件或 snapshots 视图（`_hf-meta` 豁免）。
-3. **datasets**：每个子项必须是数据集目录（或分组目录），命名不得带 `datasets--` 前缀（含分组内层级）。
-4. **assets**：每个子项必须是资产目录。
-5. **snapshot 完整性**：抽查 `checkpoints/*/snapshots/*/` 软链是否破损。
-
 ```bash
-bash agent_skills/storage-planning/scripts/check_storage.sh
-echo "退出码: $?"   # 0 = PASS(结构合规), 1 = FAIL(有违规)
+SK="<skills>/storage-planning"
+# 默认读取 <repo>/docs/storage.md 里的 storage-config 块
+bash "$SK/scripts/check_storage.sh"
+# 也可显式指定文档，或临时覆盖 root / tiers
+bash "$SK/scripts/check_storage.sh" --doc "$REPO/docs/storage.md"
+bash "$SK/scripts/check_storage.sh" --root "<storage-root>" --tiers "<tier-a>,<tier-b>"
 ```
 
-## 4. 日常操作惯例
+| 退出码 | 含义 |
+|---|---|
+| `0` | PASS：结构合规（可能有可选的 WARN） |
+| `1` | FAIL：存在违规，按输出逐项整理 |
+| `2` | 配置 / 参数错误：文档缺失、配置块未填、占位符未替换、未知参数 |
 
-- 训练完新模型 → 产物打进 `checkpoints/<model-name>/`，不散落在临时目录。
-- 下载/新增数据集 → `datasets/<dataset-name>/`；同类系列归入分组子目录（如 `datasets/piper/`）。
-- 仿真场景/基座工具 → `assets/<asset-name>/`。
-- 每次整理后运行 `check_storage.sh` 收尾，确认 PASS。
+校验项（全部由文档配置驱动，脚本不写死项目路径）：
 
-## 5. 注意事项
+1. **配置有效**：`docs/storage.md` 存在，`root` 与 `tiers` 非空且已替换占位符。
+2. **根与分类目录**：`root` 存在，所有 `tiers` 目录都存在。
+3. **顶层结构**：`root` 顶层只允许 `tiers` + `extras`（忽略 `ignore` 与点开头的名字）；其余目录 / 文件 / 软链 FAIL。
+4. **分类目录内容**：每个 `tier` 顶层只能放目录（不允许散文件），命名按文档规则；
+   命中文档配置的 `forbidden_prefixes` 的名字 FAIL（扫描深度 `check_depth`）。
+5. **破损软链**（可选）：`check_broken_symlinks=yes` 时，分类目录内破损软链 FAIL。
+6. **内容错放启发式告警**（WARN）：`weights_tiers` 的条目发现数据集特征（`meta/info.json` / `episodes/` /
+   `*.parquet`）→ 疑似数据集放进权重目录；`datasets_tiers` 的条目发现权重文件 → 疑似权重放进数据集目录。
 
-- 数据移出 HF 缓存目录后，HF 按 `$HF_HOME/hub/...` 找不到原路径会重新下载；复用需显式设置 `HF_HOME` 或做 snapshots 视图映射。
-- `datasets/<name>/` 内只有 `refs/` 时表示仅是 HF 元数据指针，真实数据尚未落地，运行时会按需拉取。
-- `checkpoints/le-worldmodel/` 中 44G 的 `pusht_expert_train.h5` 属训练/评测数据，规范上应移入 `datasets/`；迁移前确认无进程引用。
-- `checkpoints/_hf-meta` 是 HF 模型元数据缓存（无权重、体积小），勿删。
+> WARN 不阻塞 PASS（退出码仍为 0），但**必须按 §2.1 向使用者告警并询问是否处理**。
+
+### `docs/storage.md` 里的机器可读块
+
+```storage-config
+root=<存储根绝对路径>
+tiers=<逗号分隔的顶层分类目录，如 checkpoints,datasets,assets,smoke>
+extras=<逗号分隔的额外允许顶层目录名，可留空>
+forbidden_prefixes=<逗号分隔的禁止名字前缀，可留空>
+check_depth=<禁止前缀扫描深度，默认 2>
+check_broken_symlinks=<yes|no，默认 no>
+ignore=<逗号分隔的忽略名字，可留空>
+weights_tiers=<逗号分隔的模型权重分类目录，可留空；用于统计与错放告警>
+datasets_tiers=<逗号分隔的数据集分类目录，可留空；用于统计与错放告警>
+```
+
+> 这块与文档正文的规则表是一体的：正文写给人看，块给脚本读。改规范时两边一起改。
+
+### 统计脚本（storage_stats.sh）
+
+```bash
+bash <skills>/storage-planning/scripts/storage_stats.sh [--doc PATH] [--root DIR] [--list]
+```
+
+- 读取同一份 `storage-config`；统计各 `tier` 的直接子项数、目录/文件数与整棵子树占用；
+- 按 `weights_tiers` / `datasets_tiers` 汇总模型权重与数据集数量及大小；
+- 退出码：`0` 成功；`2` 配置 / 参数错误（文档缺失、占位符未填、根目录不存在）。
+
+## 4. 常见踩坑
+
+| 现象 | 原因与处理 |
+|---|---|
+| 没看 `docs/storage.md` 就直接整理/落位 | 路径是项目本地知识，先找文档；不存在就先问使用者并生成，禁止猜 |
+| 首次配置漏问常见文件夹 | 至少提醒：模型权重、数据集、数据集资产包/仿真资产、冒烟产物、推理产物/可视化；按使用者确认的才建 |
+| 想给 skill 加一个"识别服务器"脚本 | Skill 要通用：机器差异写进项目文档的环境表，不进 skill |
+| 校验脚本报 exit 2 / 找不到文档 | 还没做首次配置，或 `root`/`tiers` 仍是 `<占位符>`；先补全文档 |
+| 文档写了根目录但磁盘上不存在 | 可能换了机器或挂载点未挂；贴差异问使用者，不要自动 `mkdir` 根目录 |
+| 文档写了分类目录但磁盘上不存在 | 首次配置时漏建、或选了"用到再建"；贴差异问使用者是否现在创建，不擅自建空目录 |
+| 顶层出现散落权重/数据文件 | 按文档归入对应分类目录；校验脚本会 FAIL 提醒 |
+| 再次使用时跳过审计直接整理 | 每次复用先跑 `check_storage.sh` + `storage_stats.sh`；有 FAIL/WARN 先告警并问使用者 |
+| 发现数据集在权重目录（或反之）却擅自搬 | 只告警 + 给方案；使用者确认后才迁移，迁移后重跑校验 |
+| 只报"符合规范"但没报数量 | 统计脚本要汇报模型权重与数据集各有几个（及总占用） |
+| 目录名带 HF 前缀或禁用前缀 | 按文档命名规则改为语义名；前缀由 `forbidden_prefixes` 配置 |
+| 软链指向别处，清理时误伤 | 脚本只报告不删除；删除前必须人工确认，不要顺着软链清理 |
+| 迁移目录时被进程占用 | 先看 `/proc/*/cwd` 或 `lsof`，只报告占用者；不要用 `pkill -f` 误杀当前会话 |
+| 多台机器路径不同 | 在 `docs/storage.md` §1 列环境表；本机按对应行取根目录 |
+
+## 5. 项目约定
+
+本项目存储规范统一登记在仓库的 `docs/storage.md`（首次使用按 §1.2 询问生成，之后以它为唯一真源）。
+不要把具体根目录、分类目录名、机器名写回本 skill；如需记录差异，写在文档的「环境 / 挂载说明」与「豁免与特例」里。
