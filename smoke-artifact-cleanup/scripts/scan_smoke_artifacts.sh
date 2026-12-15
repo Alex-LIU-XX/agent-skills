@@ -119,6 +119,13 @@ for r in "$DATA_ROOT/checkpoints" "$REPO_ROOT/playground/Checkpoints" "$REPO_ROO
   collect_run_dirs "$r" "run_dir"
 done
 
+# 2.1.1 A 类：专用冒烟产物目录 $DATA_ROOT/smoke 下的顶层条目（白名单根本身不删）
+if [ -d "$DATA_ROOT/smoke" ]; then
+  while IFS= read -r -d '' p; do
+    add A "smoke_store" "$(dir_bytes "$p")" "$p"
+  done < <(find "$DATA_ROOT/smoke" -mindepth 1 -maxdepth 1 -print0 2>/dev/null)
+fi
+
 # 2.2 A 类：repo 本地调试输出（lerobot_datasets.py 冒烟固定写 results/debug）
 if [ -d "$REPO_ROOT/results/debug" ]; then
   add A "repo_debug" "$(dir_bytes "$REPO_ROOT/results/debug")" "$REPO_ROOT/results/debug"

@@ -1,6 +1,6 @@
 ---
 name: smoke-artifact-cleanup
-description: 检查并清理冒烟 / dry-run / canary 测试留下的产物（训练 run 目录、仓库本地调试输出、/tmp 临时日志与配置、名字带 smoke 的权重与数据集），默认只预演不删除，删除前逐条过白名单根 / git 跟踪 / 进程占用等护栏。当用户要求"检查有没有冒烟残留/清理冒烟产物/冒烟跑完了收拾一下/腾点磁盘"时使用。
+description: 检查并清理冒烟 / dry-run / canary 测试留下的产物（专用 smoke 产物目录、训练 run 目录、仓库本地调试输出、/tmp 临时日志与配置、名字带 smoke 的权重与数据集），默认只预演不删除，删除前逐条过白名单根 / git 跟踪 / 进程占用等护栏。当用户要求"检查有没有冒烟残留/清理冒烟产物/冒烟跑完了收拾一下/腾点磁盘"时使用。
 ---
 
 # 冒烟产物检查与清理（扫描 + 护栏 + 可预演清理）
@@ -31,7 +31,7 @@ bash $SK/scripts/clean_smoke_artifacts.sh --data-root "$DATA_ROOT" --apply --inc
 
 | 类 | 内容 | 默认 |
 |---|---|---|
-| **A** | run 目录（`<run_id>` 名字含特征）、仓库本地 `<results>/debug/`、`/tmp` 下名字含特征的日志/临时 yaml | ✅ 可清理 |
+| **A** | run 目录（`<run_id>` 名字含特征）、专用冒烟产物目录 `$DATA_ROOT/smoke/` 下的条目、仓库本地 `<results>/debug/`、`/tmp` 下名字含特征的日志/临时 yaml | ✅ 可清理 |
 | **B** | 名字含特征的**权重文件**（`*.pt/.pth/.ckpt/.safetensors/.bin`）与**数据集目录** | ⚠️ 只报告，`--include-weights` 才纳入 |
 | **C** | 时间戳目录里没有权重的疑似中断 run、残留 lock、仍在跑的冒烟进程 / tmux 会话 | 🚫 永不删除，只报告 |
 
@@ -47,6 +47,7 @@ bash $SK/scripts/clean_smoke_artifacts.sh --data-root "$DATA_ROOT" --apply --inc
 |---|---|
 | `$DATA_ROOT/checkpoints` | 目录名字命中 → A；权重文件命中 → B（opt-in） |
 | `$DATA_ROOT/datasets` | 目录名字命中 → B（opt-in）；`meta/steps_data_index.lock` → C |
+| `$DATA_ROOT/smoke` | 目录下顶层条目全部视为 A（专用冒烟产物目录，不要求名字命中） |
 | `$REPO/results` | `debug/`（冒烟脚本固定输出）→ A；其它命中名字的目录 → A |
 | `$REPO/playground/Checkpoints`、`$REPO/swanlog`、`$REPO/wandb` | 目录名字命中 → A |
 | `/tmp`（仅普通文件，`-maxdepth 1`） | 名字命中且 `mtime > --min-age-days`（默认 1 天）→ A |
@@ -54,7 +55,7 @@ bash $SK/scripts/clean_smoke_artifacts.sh --data-root "$DATA_ROOT" --apply --inc
 ## 4. 安全护栏（clean 脚本逐条检查，任一条不过就跳过并说明）
 
 1. **存在性**：路径必须存在，软链一律不删（防顺着链接删到别处）。
-2. **白名单根**：`realpath` 之后必须落在 `$DATA_ROOT/{checkpoints,assets,datasets}`、`$REPO/{results,playground,swanlog,wandb}`、`/tmp` 之内。
+2. **白名单根**：`realpath` 之后必须落在 `$DATA_ROOT/{checkpoints,assets,datasets,smoke}`、`$REPO/{results,playground,swanlog,wandb}`、`/tmp` 之内。
 3. **不能是根本身**：防止 `rm -rf /tmp` 这类事故。
 4. **git 跟踪检查**：在仓库内但已被 `git ls-files` 跟踪的路径 → 拒绝。
 5. **属主检查**：不是当前用户的文件 → 跳过并提示。

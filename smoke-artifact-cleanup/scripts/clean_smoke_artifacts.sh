@@ -13,7 +13,7 @@
 #
 # 安全护栏（任一条不过即跳过并说明原因）：
 #   1. 路径存在且不是软链
-#   2. 必须落在白名单根内（DATA_ROOT/checkpoints|assets|datasets、repo/results|playground|swanlog|wandb、/tmp）
+#   2. 必须落在白名单根内（DATA_ROOT/checkpoints|assets|datasets|smoke、repo/results|playground|swanlog|wandb、/tmp）
 #   3. 不能等于白名单根本身
 #   4. 位于 git 仓库内但已被 git 跟踪 → 拒绝（防止误删配置/文档）
 #   5. 属主不是当前用户 → 跳过（/tmp 有 sticky 位，别人的文件删不掉）
@@ -93,6 +93,7 @@ ALLOWED_ROOTS=(
   "$DATA_ROOT/checkpoints"
   "$DATA_ROOT/assets"
   "$DATA_ROOT/datasets"
+  "$DATA_ROOT/smoke"
   "$REPO_ROOT/results"
   "$REPO_ROOT/playground"
   "$REPO_ROOT/swanlog"
