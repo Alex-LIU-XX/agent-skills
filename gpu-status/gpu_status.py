@@ -821,8 +821,7 @@ def render(snapshot, full=False, user=None):
     busy = len([gpu for gpu in gpus if _gpu_proc_count(gpu, counts)])
     idle = [gpu["index"] for gpu in gpus if not _gpu_proc_count(gpu, counts)]
 
-    lines = ["GPU 状态报告 · gpu-status v%s · 模板 v%d"
-             % (snapshot.get("schema_version") or SCHEMA_VERSION, TEMPLATE_VERSION)]
+    lines = ["GPU 状态报告"]
 
     # ---------- 结论：四问四答（agent 直接引这四行） ----------
     _section(lines, "结论")
@@ -1154,6 +1153,7 @@ def selftest():
     # ---- 模板：段名 / 段序 / 结论 / 空数据 ----
     snapshot = demo_snapshot(args)
     text = render(snapshot)
+    check("模板:标题行", text.splitlines()[0] == "GPU 状态报告", text.splitlines()[0])
     check("模板:段名与段序", _section_names(text) == list(SECTION_ORDER), _section_names(text))
     for label in ("谁在占卡:", "跑的什么:", "卡况:", "还剩多久:"):
         check("模板:结论 %s" % label, label in text)

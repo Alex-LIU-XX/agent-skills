@@ -66,7 +66,7 @@ python3 $SK/gpu_status.py --selftest
 ### 2.1 骨架
 
 ```text
-GPU 状态报告 · gpu-status v3 · 模板 v1
+GPU 状态报告
 
 === 结论 ===
 谁在占卡: <user> <N>卡/<M>G, ...
