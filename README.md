@@ -16,6 +16,7 @@
 | **git-worktree** | [`git-worktree/`](git-worktree/) | 用工作树并行开发：主工作区留在集成分支、一分支一树、每树独立环境、缓存放大盘 | "开个 worktree"、"并行开发两个分支"、"新分支隔离环境"、"工作树"、"切分支不影响当前改动" | `new_worktree.sh`（建树 + 可选装环境） |
 | **repo-layout** | [`repo-layout/`](repo-layout/) | 按文件角色分类归位（tools/scripts/configs/docs/results/logs），把杂乱目录整理成标准结构 | "整理代码"、"整理仓库"、"规范目录"、"代码管理"、"目录乱" | 无（纯规范 + 流程） |
 | **report-spec** | [`report-spec/`](report-spec/) | 仓库 `docs/` 下报告与文档的统一归档规范（通用桶 + `projects/<模型>/<仿真/真机/原理>`、命名/日期、front matter、必备章节、索引维护、自检清单与链接校验） | "写报告"、"整理文档"、"归档报告"、"按模型整理"、"仿真/真机文档"、"补复现报告"、"测试报告"、"优化报告"、"冒烟报告"、"知识笔记" | `templates/report-template.md`（可复制模板）、`check_docs.py`（目录/索引/链接校验） |
+| **research-survey** | [`research-survey/`](research-survey/) | 可复现导向的论文调研：近 1–2 年顶会/大厂检索、官方代码硬门槛、逐篇精读、固定模板报告与链接核验 | "调研这个方向"、"找论文"、"写文献综述"、"找有代码的论文"、"生成调研报告" | `search_arxiv.py`（arXiv 候选）、`verify_links.py`（外链/GitHub 元数据）、`validate_survey.py`（报告硬门槛）；`templates/survey-report.md` |
 | **dataset-integration** | [`dataset-integration/`](dataset-integration/) | 把自有机器人数据集接入训练框架、落成新 benchmark（modality/数据配置/训练 yaml/评测桥模板） | "接入新数据集"、"加个 benchmark"、"用我自己的数据训练"、"写 model2bench interface" | `templates/`（5 个可复制模板） |
 | **dataset-analysis** | [`dataset-analysis/`](dataset-analysis/) | 数据集体检与出报告：对象存储幂等取数、目录名收敛、结构与分布分析、合并一致性、同骨架 Markdown 报告 | "分析数据集"、"数据体检"、"这个包能不能用"、"数据质量"、"出数据报告"、"合并两个包" | `dataset_sanity.py`（结构门禁） |
 | **norm-stats-audit** | [`norm-stats-audit/`](norm-stats-audit/) | 归一化统计量审计：跨度比 r、分辨率/loss 权重/越界/反变换放大、模型空间重算与验收 | "归一化统计量对不对"、"norm stats"、"动作幅度不对"、"换统计量"、"静默变差" | `audit_norm_stats.py`（逐维审计） |
