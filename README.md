@@ -29,7 +29,8 @@
 | **batch-eval** | [`batch-eval/`](batch-eval/) | 批量评测：五步流程、模式与口径、分片进度分母陷阱、误差量级与配对判读 | "批量评测"、"跑评测"、"评测报告"、"成功率对比"、"分片评测"、"两个权重对比" | `eval_progress.py` / `paired_compare.py` |
 | **eval-speed-tuning** | [`eval-speed-tuning/`](eval-speed-tuning/) | 评测吞吐定档：固定窗口测稳态 steps/s、扫每卡并发 × 分片 × 策略副本，按显存/CPU 边界收敛出本机最快配置，识别「0 步假数字」 | "评测太慢"、"最快推理配置"、"测评速度优化"、"吞吐还能提升吗"、"扫并发"、"K 调多少" | `measure_throughput.py`（窗口法吞吐扫描） |
 | **smoke-artifact-cleanup** | [`smoke-artifact-cleanup/`](smoke-artifact-cleanup/) | 扫描 + 清理冒烟/dry-run/canary 产物，多道安全护栏 + 默认预演 | "检查冒烟残留"、"清理冒烟产物"、"腾点磁盘" | `scan_smoke_artifacts.sh` / `clean_smoke_artifacts.sh` |
-| **storage-planning** | [`storage-planning/`](storage-planning/) | 规范化权重/数据集/资产的存储（三层架构 + 环境辨识 + 确定性校验） | "整理存储"、"检查存储结构"、"校验 data 目录规范" | `detect_env.sh` / `check_storage.sh` |
+| **storage-planning** | [`storage-planning/`](storage-planning/) | 项目存储规范治理：首次使用先问使用者存储规范（主动提醒权重/数据集/资产包/冒烟产物/推理可视化等常见文件夹）并**用脚本渲染模板**落成本地 `docs/storage.md`（唯一真源，skill 内不写具体路径）；再次使用先读文档做结构校验与内容错放告警（如数据集出现在权重目录），有违规先告警并询问是否协助处理；同时统计汇报模型权重与数据集数量（不写死路径、不识别服务器） | "整理存储"、"检查存储结构"、"校验 data 目录规范"、"存储路径怎么放"、"配置存储规范"、"统计模型和数据集" | `init_storage_doc.sh` / `check_storage.sh` / `storage_stats.sh`；`templates/storage.md` |
+| **training-status** | [`training-status/`](training-status/) | 临时记录并查询对话中启动的模型训练：按固定模板写 `<训练名>_<时间>.md`（启动时间/执行命令/时长/结束时间/GPU/规划/排队），同步到 docs 子目录与公共目录，训练完成自动清理并保留最近一次摘要 | "启动训练"、"记录这次训练"、"现在在训练什么"、"最近一次训练"、"训练状态"、"还要多久"、"几张卡"、"有没有排队" | `training_status.py`（record/update/finish/show/prune + selftest）；`templates/training-status.md` / `training-board.md` |
 
 > 新增 skill 后**务必更新此表**（第 4 节有检查清单）。
 
