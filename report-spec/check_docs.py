@@ -182,6 +182,8 @@ def check_taxonomy(docs: Path, rep: Report) -> None:
 def check_links(docs: Path, repo_root: Path, rep: Report) -> dict[Path, set[Path]]:
     graph: dict[Path, set[Path]] = {}
     for md in sorted(docs.rglob("*.md")):
+        if git_ignored(repo_root, md):
+            continue  # 本地产物（如 docs/local/...）不入库、不要求索引/报告规范
         graph[md.resolve()] = set()
         if md.name in UPSTREAM_ROOT and md.parent == docs:
             continue  # 上游文档不检查链接（随上游同步）
@@ -201,7 +203,7 @@ def check_links(docs: Path, repo_root: Path, rep: Report) -> dict[Path, set[Path
     return graph
 
 
-def check_reachability(docs: Path, graph: dict[Path, set[Path]], rep: Report) -> None:
+def check_reachability(docs: Path, repo_root: Path, graph: dict[Path, set[Path]], rep: Report) -> None:
     root = (docs / "README.md").resolve()
     if not root.is_file():
         rep.err("缺少 docs/README.md")
@@ -215,13 +217,17 @@ def check_reachability(docs: Path, graph: dict[Path, set[Path]], rep: Report) ->
                 seen.add(nxt)
                 stack.append(nxt)
     for md in sorted(docs.rglob("*.md")):
+        if git_ignored(repo_root, md):
+            continue  # 本地产物允许不被 docs/README.md 收录
         p = md.resolve()
         if p not in seen:
             rep.err(f"未被索引/导航页收录（从 docs/README.md 不可达）: {md}")
 
 
-def check_front_matter(docs: Path, rep: Report) -> None:
+def check_front_matter(docs: Path, repo_root: Path, rep: Report) -> None:
     for md in sorted(docs.rglob("*.md")):
+        if git_ignored(repo_root, md):
+            continue  # 本地产物不强制报告 front matter 规范
         rel = md.relative_to(docs)
         if rel.as_posix() in UPSTREAM_ROOT or md.name == "README.md":
             continue
@@ -322,8 +328,8 @@ def main() -> int:
     rep = Report()
     check_taxonomy(docs, rep)
     graph = check_links(docs, repo_root, rep)
-    check_reachability(docs, graph, rep)
-    check_front_matter(docs, rep)
+    check_reachability(docs, repo_root, graph, rep)
+    check_front_matter(docs, repo_root, rep)
     check_stale_zerith(docs.resolve(), repo_root, rep)
 
     if args.verbose:
