@@ -1,6 +1,6 @@
 ---
 name: train-infra
-description: 训练基础设施（infra）审计与补齐：在吞吐优化之前，检查模型与训练参数是否通过 YAML 加载且真的生效、模型权重入口加载是否正确；训练外壳是否是可复现的 bash 启动器；权重/数据集/资产/冒烟产物落盘是否符合 storage-planning 生成的 docs/storage.md；训练完成是否自动输出固定格式的最终报告（含开环测试、权重位置、数据集与基本训练配置）。当用户说「检查训练代码」「训练入口」「YAML 参数加载」「模型权重加载」「写训练启动脚本」「训练产物落盘」「存储检查」「训练最终报告」「补齐训练 infra」时使用。
+description: 训练基础设施（infra）审计与补齐：在吞吐优化之前，检查模型与训练参数是否通过 YAML 加载且真的生效、模型权重入口加载是否正确；训练 YAML 命名是否自描述且符合规范；训练外壳是否是可复现的 bash 启动器；权重/数据集/资产/冒烟产物落盘是否符合 storage-planning 生成的 docs/storage.md；训练完成是否自动输出固定格式的最终报告（含开环测试、权重位置、数据集与基本训练配置）。当用户说「检查训练代码」「训练入口」「YAML 参数加载」「模型权重加载」「写训练启动脚本」「训练 YAML 命名」「改配置文件名」「训练产物落盘」「存储检查」「训练最终报告」「补齐训练 infra」时使用。
 ---
 
 # train-infra：训练基础设施审计与补齐（YAML 入口 · Bash 启动器 · 存储合规 · 固定终报）
@@ -133,6 +133,41 @@ PY
 | 冻结/精度与配置不符 | `requires_grad` / autocast / dtype 写在代码里 | 从 YAML 读取并打印 trainable、dtype 统计 |
 | 复跑结果不一致 | seed、数据顺序、resume、配置快照缺失 | seed/resume 进 YAML；保存 effective config 与 commit |
 | 训练启动脚本和 YAML 两套参数 | 脚本有默认值、YAML 另写一份 | 脚本只做覆盖入口，默认值来自 YAML；打印生效值 |
+
+### 2.5 YAML 文件命名规范（训练配置必须遵守）
+
+训练 YAML 文件名是检索入口与复现线索，必须做到“看名字就知道训什么、和谁对照”。新文件统一按：
+
+```text
+<bench>_<model>_<recipe>[_<stage>][_<hardware_or_scale>].yaml
+```
+
+示例：
+
+- `libero_pi05_abs_joint_10k.yaml`
+- `libero_pi05_abs_joint_dlc_8xh800_bs32.yaml`（同配方不同硬件：主体前缀与上一行完全一致）
+- `libero_qwenpi_v3_pick_dual_bottles_sft_20k.yaml`（任务/数据 + 阶段 + 步数）
+- `libero_qwenpi_v3_recap_policy_rollout.yaml`（方法/阶段）
+
+规则：
+
+1. **必含三段**：`<bench>`（数据集/场景）、`<model>`（模型/框架家族，全小写，如 `pi05`、
+   `qwenpi_v3`）、`<recipe>`（数据 mix/方法/配方，如 `abs_joint`、`recap_clean50_allpos`）。
+2. **同配方变体只加后缀，主体不动**：`_<stage>` 表阶段/用途（`sft` / `deploy` /
+   `policy_rollout`），`_<hardware_or_scale>` 表硬件/规模（`4090_single` / `school_8x4090` /
+   `dlc_8xh800_bs32`）。同一配方多硬件/多阶段并排时，主体前缀必须完全一致，便于 diff 与对照实验检索。
+3. **禁用模糊词**：`cfg` / `conf` / `config` / `full` / `base` / `new` / `final` / `test` /
+   `tmp` / `v1`（无自解释信息）；`school`、`20k_bs32` 这类只有单维信息的词不能单独出现
+   （要么补上硬件/规模，要么补上用途）。
+4. **文件名全局唯一**：同一仓库 `grep -r <filename>` 能唯一定位；不同模型/框架用不同前缀，
+   不同目录也不复用容易混淆的名字。
+5. **一个文件 = 一个参数组合**：不要用同一文件名代表多个硬件/阶段配置；同族配置复制后
+   只保留差异，并在文件头注释写清“与同组哪个配置的差异是什么”。
+6. **改名必须全仓同步**：脚本默认 `CONFIG_YAML`、README 索引、`docs/`、`openspec/`、测试、
+   YAML 内部互引用一次改完；验收 = 旧名 `grep` 零残留 + 全部 YAML 解析通过 +
+   启动器 `DRY_RUN=1` 通过。禁止只改文件不改引用。
+7. **存量豁免**：已有文件不强制回改，改名或新增时必须按本规则；项目若在 §8 约定了固定
+   家族前缀/目录，以 §8 为准并优先对齐已有前缀。
 
 ## 3. Step 2 · 训练外壳：bash 启动器
 
@@ -311,6 +346,8 @@ python3 <skills>/report-spec/check_docs.py docs
 
 - [ ] `<storage-doc>` 存在且 `check_storage.sh` 通过；路径/命名/冒烟目录已确认
 - [ ] 训练参数以 `<config-yaml>` 为唯一真源；CLI/env 只做覆盖且有来源记录
+- [ ] 训练 YAML 命名符合 §2.5：`<bench>_<model>_<recipe>[_<stage>][_<hardware_or_scale>].yaml`，
+      无 `cfg`/`full`/`new` 等模糊词；改名已全仓同步且旧名零残留
 - [ ] effective config 已落盘并与 YAML 对账；关键默认值不再藏在代码里
 - [ ] 预训练/模型权重通过 YAML 路径加载并验证：路径存在、keys/shapes/参数量/冻结符合预期、
       missing/unexpected 已处理（日志/探针可查）

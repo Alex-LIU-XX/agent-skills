@@ -72,6 +72,7 @@ print('robots   :', [k for k in <REGISTRY_MAP> if not k.startswith('<<')])
 | 注册表模块 | `<registry-module>` = `starVLA.dataloader.gr00t_lerobot.registry`；导出 `<REGISTRY_MAP>` = `ROBOT_TYPE_CONFIG_MAP` |
 | benchmark 扫描目录 | `examples/**/train_files/data_registry/`（内置 registry 自动发现） |
 | 框架名占位符 | `<FRAMEWORK>` ∈ `QwenOFT / QwenFAST / QwenPI / QwenPI_v3 / QwenGR00T` |
+| 训练 YAML 命名 | 新增/重命名训练配置时遵循 `train-infra` §2.5：`<bench>_<model>_<recipe>[_<stage>][_<hardware_or_scale>].yaml`，避免 `cfg`/`full`/`new` 等模糊词，并全仓同步引用 |
 | 5 个模板 | `templates/modality.json`、`data_config.py`、`training_config.yaml`、`run_train.sh`、`model2bench_interface.py`（复制到 `examples/<BENCH>/` 对应子目录后替换 `<<TODO_*>>`） |
 | 可抄的参考实现 | `examples/simBenchmarks/<sim>/eval_files/model2*_interface.py`（进程内仿真）、`examples/realRobots/<robot>/eval_files/model2*_interface.py`（HTTP server） |
 
