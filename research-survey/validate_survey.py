@@ -4,6 +4,7 @@
 检查项：
 - front matter：category=survey、doc_type=survey、日期与文件名一致；
 - 固定 9 节与 §5 的关键小节存在；
+- §3.4 领域发展时间脉络（新规范要求）：缺失时给 warning 兼容历史报告；存在时检查至少覆盖 2 个年份节点、有小结与证据链接；
 - 论文卡片数量、编号、必备标签齐全；
 - 每篇卡片都有 http(s) 的论文链接与代码链接，且两者不同、无重复；
 - 新规范还要求「基础模型」「参数量」；缺失时给出 warning，以兼容历史报告；
@@ -32,7 +33,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 FILE_DATE_RE = re.compile(r"_(\d{4}-\d{2}-\d{2})(?:-\d{2})?\.md$")
 H1_RE = re.compile(r"^#\s+(.+)$", re.M)
 SECTION_RE = re.compile(r"^##\s+(\d+)\.\s+(.+)$", re.M)
-SUBSECTION_RE = re.compile(r"^###\s+(5\.\d+)\s+(.+)$", re.M)
+SUBSECTION_RE = re.compile(r"^###\s+(\d+\.\d+)\s+(.+)$", re.M)
 CARD_RE = re.compile(
     r"<!--\s*paper:(P\d+)\s*-->(.*?)<!--\s*/paper\s*-->", re.S
 )
@@ -68,6 +69,12 @@ REQUIRED_SECTIONS = {
     9: "附录",
 }
 REQUIRED_SUBSECTIONS = ["5.1", "5.2", "5.3", "5.4", "5.5"]
+TIMELINE_SUBSECTION = "3.4"
+REQUIRED_SUBSECTION_KEYWORDS = {
+    TIMELINE_SUBSECTION: "时间脉络",
+    "5.3": "论文卡片",
+    "5.4": "横向对比",
+}
 
 
 @dataclass
@@ -184,11 +191,42 @@ def check_sections(text: str, audit: Audit) -> None:
     for number in REQUIRED_SUBSECTIONS:
         if number not in subsections:
             audit.err(f"缺少小节: ### {number} ...")
-    for number, heading in subsections.items():
-        if number == "5.3" and "论文卡片" not in heading:
-            audit.err(f"5.3 小节应包含「论文卡片」，当前: {heading}")
-        if number == "5.4" and "横向对比" not in heading:
-            audit.err(f"5.4 小节应包含「横向对比」，当前: {heading}")
+    if TIMELINE_SUBSECTION not in subsections:
+        audit.warn(
+            f"缺少小节: ### {TIMELINE_SUBSECTION} 领域发展时间脉络"
+            "（新规范要求，历史报告兼容为 warning）"
+        )
+    for number, keyword in REQUIRED_SUBSECTION_KEYWORDS.items():
+        if number not in subsections:
+            continue
+        heading = subsections[number]
+        if keyword in heading:
+            continue
+        message = f"{number} 小节应包含「{keyword}」，当前: {heading}"
+        if number == TIMELINE_SUBSECTION:
+            audit.warn(message)
+        else:
+            audit.err(message)
+
+
+def check_timeline(text: str, audit: Audit) -> None:
+    """检查 §3.4 领域发展时间脉络的基本完备性。"""
+    match = re.search(
+        r"^###\s+3\.4\s+([^\n]*)\n(.*?)(?=^#{1,3}\s|\Z)",
+        text,
+        re.M | re.S,
+    )
+    if not match:
+        return
+    body = match.group(2)
+    years = sorted(set(re.findall(r"\b(20\d{2})\b", body)))
+    if len(years) < 2:
+        audit.err("§3.4 领域发展时间脉络至少应覆盖 2 个不同年份节点")
+    if "小结" not in body:
+        audit.warn("§3.4 建议写「时间脉络小结」，说明继承关系、分水岭与未决问题")
+    links = BARE_URL_RE.findall(body)
+    if len(links) < 2:
+        audit.warn("§3.4 时间脉络建议为里程碑提供至少 2 个可核验证据链接")
 
 
 def check_cards(
@@ -367,6 +405,7 @@ def main(argv: list[str] | None = None) -> int:
     fm = parse_front_matter(text)
     check_front_matter(path, text, fm, audit)
     check_sections(text, audit)
+    check_timeline(text, audit)
     check_cards(
         text,
         audit,
