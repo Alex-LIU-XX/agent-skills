@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Validate a research-innovation-mining proposal report.
 
-Checks required top-level sections, idea cards, required fields per card,
-stitch-risk score fields, placeholders, and external links. Structural errors
+Checks required top-level sections (including the autonomous survey brief),
+idea cards, required fields per card (including a Gx gap reference), stitch-risk
+score fields, placeholders, and external links. Structural errors
 return a non-zero exit code. Warnings do not fail unless --strict is used.
 
 Usage:
@@ -19,15 +20,17 @@ from pathlib import Path
 REQUIRED_SECTIONS = [
     ("0", "结论速览"),
     ("1", "资产盘点"),
-    ("2", "候选创新点"),
-    ("3", "新颖性与裁缝审计总表"),
-    ("4", "推荐路线"),
-    ("5", "参考文献与检索日志"),
-    ("6", "限制、合规与未决问题"),
+    ("2", "自主调研"),
+    ("3", "候选创新点"),
+    ("4", "新颖性与裁缝审计总表"),
+    ("5", "推荐路线"),
+    ("6", "参考文献与检索日志"),
+    ("7", "限制、合规与未决问题"),
 ]
 REQUIRED_IDEA_FIELDS = [
     "一句话主张",
     "研究问题",
+    "调研缺口",
     "核心想法",
     "为什么不是拼盘",
     "新颖性审计",
@@ -77,6 +80,26 @@ def has_heading(body: str, label: str) -> bool:
     return re.search(pattern, body) is not None
 
 
+def field_body(body: str, label: str) -> str:
+    """Return the text between a field heading and the next field heading."""
+    match = re.search(
+        rf"(?m)^####\s*(?:\d+\.\s*)?{re.escape(label)}\b.*$", body
+    )
+    if not match:
+        return ""
+    rest = body[match.end():]
+    next_field = re.search(r"(?m)^####\s+", rest)
+    return rest[: next_field.start()] if next_field else rest
+
+
+def section_body(text: str, number: str, label: str) -> str:
+    match = re.search(
+        rf"(?ms)^##\s+{re.escape(number)}\.?\s*{re.escape(label)}.*?(?=^##\s+|\Z)",
+        text,
+    )
+    return match.group(0) if match else ""
+
+
 def score_from(body: str):
     match = re.search(
         r"总分\s*[:：]\s*\*{0,2}\s*([0-5](?:\.\d+)?)\s*\*{0,2}\s*/\s*5",
@@ -95,10 +118,31 @@ def validate(text: str, min_ideas: int):
     warnings = []
     clean = strip_comments(text)
 
+    positions = {}
     for number, label in REQUIRED_SECTIONS:
         pattern = rf"(?m)^##\s+{re.escape(number)}\.?\s*{re.escape(label)}"
-        if not re.search(pattern, clean):
+        match = re.search(pattern, clean)
+        if not match:
             errors.append(f"missing section: ## {number}. {label}")
+        else:
+            positions[number] = match.start()
+
+    if "2" in positions and "3" in positions and positions["2"] > positions["3"]:
+        errors.append("§2 自主调研 must appear before §3 候选创新点")
+
+    survey = section_body(clean, "2", "自主调研")
+    table_gaps = {
+        int(m.group(1))
+        for line in survey.splitlines()
+        if (m := re.match(r"\|\s*G(\d+)\s*\|", line))
+    }
+    survey_gaps = table_gaps or {int(x) for x in re.findall(r"\bG(\d+)\b", survey)}
+    if not survey_gaps:
+        errors.append("section 2: no gap IDs found (expected G1, G2, ...)")
+    elif len(survey_gaps) < 3:
+        warnings.append(
+            f"section 2: only {len(survey_gaps)} gap ID(s); rubric recommends G1-G5"
+        )
 
     ideas = split_ideas(clean)
     if len(ideas) < min_ideas:
@@ -128,6 +172,18 @@ def validate(text: str, min_ideas: int):
         for dim in REQUIRED_SCORE_DIMENSIONS:
             if dim not in idea["body"]:
                 errors.append(f"{prefix}: missing score dimension '{dim}'")
+
+        gap_text = field_body(idea["body"], "调研缺口")
+        idea_gaps = {int(x) for x in re.findall(r"\bG(\d+)\b", gap_text)}
+        if not idea_gaps:
+            errors.append(f"{prefix}: 调研缺口 must reference a gap ID such as G1")
+        elif survey_gaps:
+            unknown = sorted(idea_gaps - survey_gaps)
+            if unknown:
+                errors.append(
+                    f"{prefix}: references gap(s) not in §2: "
+                    + ", ".join(f"G{x}" for x in unknown)
+                )
 
     placeholders = sorted(set(PLACEHOLDER_RE.findall(clean)))
     if placeholders:

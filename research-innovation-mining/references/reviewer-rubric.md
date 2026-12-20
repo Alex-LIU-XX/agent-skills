@@ -1,7 +1,7 @@
 # 顶会审稿人 rubric、反方预演与改造手册
 
 > 说明：以下是按 NeurIPS / ICLR / ICML 等 ML 顶会常见审稿维度整理的**内部工作用 rubric**，不是官方打分表。具体形式以目标会议当年的 review form / paper checklist 为准。
-> 用法：在 `research-innovation-mining` §2.8 中，对每个候选方案跑一遍四类审稿人 + meta-review 预演；把缺失证据写进实验计划，把无法回答的 claim 收窄或删掉。
+> 用法：在 `research-innovation-mining` §2.9 中，对每个候选方案跑一遍四类审稿人 + meta-review 预演；把缺失证据写进实验计划，把无法回答的 claim 收窄或删掉。
 
 ## 1. 审稿维度：审稿人到底在问什么
 
@@ -36,6 +36,7 @@
 
 - What is the new problem / insight / mechanism relative to `<nearest>`?
 - Is this just A+B applied to C?
+- Is the gap real and field-level, or manufactured from the repo?
 - Did you check the most recent 6 months of work?
 - What would the community learn if this paper appeared?
 - Are the components actually interacting, or is this additive?
@@ -160,6 +161,18 @@ Decision: reject / borderline / poster
 site:openreview.net "<机制关键词>"
 site:arxiv.org "<机制关键词>" "<任务>"
 ```
+
+### 7.1 先审调研简报
+
+在审候选方案前，先检查报告 §2 的调研简报。以下五项不过，后面的新颖性审计不可信：
+
+- [ ] 是否自主检索了 3+ 来源、5–8 篇近邻，并覆盖最近 6 个月 concurrent work？
+- [ ] 近邻工作卡是否写到方法、关键假设、实验/局限，而不是只有摘要？
+- [ ] `G1–G5` 缺口是否有证据（失败案例/矛盾/缺失评测），而不是「没人做过这个组合」？
+- [ ] 每个方案是否明确挂到 `Gx`，并解释「我们的资产为什么能回答」？
+- [ ] 检索日志是否有日期、检索式、来源、纳入/排除理由，能复核？
+
+> 调研简报是提案的输入。若调研只用来给已想好的方案找引用，审稿人通常会从 gap 的牵强程度看出来。
 
 ## 8. A+B 拼盘红旗
 
