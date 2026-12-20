@@ -20,7 +20,7 @@
 | **report-spec** | [`report-spec/`](report-spec/) | 仓库 `docs/` 下报告与文档的统一归档规范（通用桶 + `projects/<模型>/<仿真/真机/原理>`、命名/日期、front matter、必备章节、索引维护、自检清单与链接校验） | "写报告"、"整理文档"、"归档报告"、"按模型整理"、"仿真/真机文档"、"补复现报告"、"测试报告"、"优化报告"、"冒烟报告"、"知识笔记" | `templates/report-template.md`（可复制模板）、`check_docs.py`（目录/索引/链接校验） |
 | **research-survey** | [`research-survey/`](research-survey/) | 可复现导向的论文调研：近 1–2 年顶会/大厂检索、官方代码硬门槛、逐篇精读、领域发展时间脉络（阶段/里程碑/转折/证据链接）、固定模板报告与链接核验 | "调研这个方向"、"找论文"、"写文献综述"、"找有代码的论文"、"生成调研报告"、"梳理这个领域的发展时间脉络/时间线" | `search_arxiv.py`（arXiv 候选）、`verify_links.py`（外链/GitHub 元数据）、`validate_survey.py`（报告硬门槛）；`templates/survey-report.md` |
 | **paper-reading** | [`paper-reading/`](paper-reading/) | 单篇论文通俗精读与学习导览：30 秒速览 + 问题/方法/公式图表/结果证据/术语/边界/延伸，关键结论带原文定位，通俗不失真，输出可留存中文阅读笔记 | "读这篇论文"、"这篇论文讲了什么"、"帮我读懂这篇"、"通俗讲讲这篇 paper"、"精读这篇 PDF"、"看看这篇 arXiv" | `fetch_arxiv_paper.py`（抓 arXiv 元数据/PDF/HTML）、`validate_note.py`（笔记结构校验）；`templates/paper-note.md`（9 节模板） |
-| **research-innovation-mining** | [`research-innovation-mining/`](research-innovation-mining/) | 从多个项目代码库提炼可复用机制，按 NeurIPS/ICLR 等顶会审稿标准生成创新点提案：机制账本、A+B 拼盘痕迹诊断与改造、近邻工作/新颖性审计、审稿人反方预演、最小可行实验与论文包装 | "找创新点"、"这几个项目怎么组合成一篇论文"、"学术裁缝"、"从代码里挖 idea"、"这个 idea 够不够顶会"、"审稿人会怎么骂"、"把 A 和 B 结合发论文" | `scripts/scan_research_assets.py`（多仓库资产盘点）、`scripts/validate_proposals.py`（提案结构与裁缝评分校验）；`templates/innovation-proposals.md`、`references/reviewer-rubric.md`、`references/innovation-patterns.md` |
+| **research-innovation-mining** | [`research-innovation-mining/`](research-innovation-mining/) | 先自主检索领域/近邻工作、产出 G1–G5 缺口简报，再从多个项目代码库提炼可复用机制，按 NeurIPS/ICLR 等顶会审稿标准生成创新点提案：机制账本、A+B 拼盘痕迹诊断与改造、近邻工作/新颖性审计、审稿人反方预演、最小可行实验与论文包装 | "找创新点"、"这几个项目怎么组合成一篇论文"、"学术裁缝"、"从代码里挖 idea"、"这个 idea 够不够顶会"、"审稿人会怎么骂"、"把 A 和 B 结合发论文" | `scripts/scan_research_assets.py`（多仓库资产盘点）、`scripts/validate_proposals.py`（提案结构与裁缝评分校验）；`templates/innovation-proposals.md`、`references/reviewer-rubric.md`、`references/innovation-patterns.md` |
 | **dataset-integration** | [`dataset-integration/`](dataset-integration/) | 把自有机器人数据集接入训练框架、落成新 benchmark（modality/数据配置/训练 yaml/评测桥模板） | "接入新数据集"、"加个 benchmark"、"用我自己的数据训练"、"写 model2bench interface" | `templates/`（5 个可复制模板） |
 | **dataset-analysis** | [`dataset-analysis/`](dataset-analysis/) | 数据集体检与出报告：对象存储幂等取数、目录名收敛、结构与分布分析、合并一致性、同骨架 Markdown 报告 | "分析数据集"、"数据体检"、"这个包能不能用"、"数据质量"、"出数据报告"、"合并两个包" | `dataset_sanity.py`（结构门禁） |
 | **norm-stats-audit** | [`norm-stats-audit/`](norm-stats-audit/) | 归一化统计量审计：跨度比 r、分辨率/loss 权重/越界/反变换放大、模型空间重算与验收 | "归一化统计量对不对"、"norm stats"、"动作幅度不对"、"换统计量"、"静默变差" | `audit_norm_stats.py`（逐维审计） |
@@ -47,7 +47,7 @@
 > 再 [`train-infra`](train-infra/) 审计并补齐训练 infra（YAML 参数入口与权重加载、bash 启动器、存储合规、最终报告与开环测试）→
 > 最后 [`train-perf-tuning`](train-perf-tuning/) 做训练吞吐优化。infra 未对齐前不做加速优化。
 >
-> **研究类 skill 推荐顺序**：先 [`research-survey`](research-survey/) 摸清领域与近邻工作 → [`paper-reading`](paper-reading/) 精读关键论文 → [`research-innovation-mining`](research-innovation-mining/) 从代码资产生成创新点并做审稿预演。
+> **研究类 skill 推荐顺序**：先 [`research-survey`](research-survey/) 摸清领域与近邻工作 → [`paper-reading`](paper-reading/) 精读关键论文 → [`research-innovation-mining`](research-innovation-mining/) 自主调研缺口并从代码资产生成创新点、做审稿预演。
 
 ## 2. 目录约定
 
