@@ -40,6 +40,7 @@
 | **training-status** | [`training-status/`](training-status/) | 临时记录并查询对话中启动的模型训练：按固定模板写 `<训练名>_<时间>.md`（启动时间/执行命令/时长/结束时间/GPU/规划/排队），同步到 docs 子目录与公共目录，训练完成自动清理并保留最近一次摘要 | "启动训练"、"记录这次训练"、"现在在训练什么"、"最近一次训练"、"训练状态"、"还要多久"、"几张卡"、"有没有排队" | `training_status.py`（record/update/finish/show/prune + selftest）；`templates/training-status.md` / `training-board.md` |
 | **lark-cli-account-switch** | [`lark-cli-account-switch/`](lark-cli-account-switch/) | 本机 lark-cli 飞书账号切换手册：查当前身份/profile、同租户换人（auth login 设备码）、跨租户换组织（config init --new 重建应用）、退出清理、踩坑与验收清单 | "切换飞书 CLI"、"换一个飞书 CLI"、"换飞书账号"、"切飞书 profile"、"lark-cli 授权失败/没有使用权限" | 无（纯手册） |
 | **aliyun-oss** | [`aliyun-oss/`](aliyun-oss/) | 阿里云 OSS 零依赖检索与传输：列桶/列目录、按名或内容找文件、stat/cat、上传（大文件分片）/下载（幂等+断点续传+整目录）、签名链接、预演式删除；凭证放 `$HOME/.ossenv`（600）、按桶区域自动路由、403 不误判为空 | "在阿里云找…"、"阿里云 OSS"、"oss://"、"上传到阿里云"、"从阿里云下载"、"列出阿里云的桶/文件" | `oss_cloud.py`（纯标准库 CLI） |
+| **openspec-feature-dev** | [`openspec-feature-dev/`](openspec-feature-dev/) | 新功能开发固定顺序：先用 OpenSpec change 写清目标/范围/验收场景/增量任务，用户确认后按增量、继承式扩展实现（先锁旧行为、默认行为不变、每步验证可回滚；纯 ADDED 小功能可走精简路径） | "开发新功能"、"加个 feature"、"新增功能"、"增量开发"、"继承式开发"、"先写 spec 再写代码"、"用 OpenSpec 规划" | `templates/design-inheritance.md`（design 附加小节：扩展点/契约/回滚）、`templates/tasks-incremental.md`（增量任务，测试文档随组）；`scripts/check_change.py`（分级门禁：默认 warning，`--strict` 严格，可调 OpenSpec CLI）、`scripts/check_increment.py`（diff 提醒：默认 warning，排除 `openspec/`）、`scripts/selftest.py`（自测） |
 
 > 新增 skill 后**务必更新此表**（第 4 节有检查清单）。
 >
