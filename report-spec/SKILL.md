@@ -356,6 +356,7 @@ conventions_exempt: null          # 仅有例外时填写原因（如 legacy 保
 - 图表须有坐标轴标签与单位；表格须有表头单位；
 - 引用外部资源时给出链接，并标注访问日期；
 - 本地产物（per-run 启动单、对比视频、viewer 构建产物、idea 草稿等）按 `docs/README.md` 约定放已 gitignore 的路径，不入库。
+- 多项目布局下（项目文件夹与 skills 文件夹同级），任何正文/中间产物都必须落在归属项目内，**禁止落 skills 同目录或 skills 目录本身**；归属判定与临时目录命名见 [`../repo-layout/SKILL.md`](../repo-layout/SKILL.md) §5。
 
 ---
 
