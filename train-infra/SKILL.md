@@ -191,14 +191,25 @@ grep -RInE "accelerate|torchrun|deepspeed|train[^[:space:]]*\.py|train\.py" <rep
 | 设备选择 | 支持 `GPU_IDS`/`CUDA_VISIBLE_DEVICES`；多卡机不要让启动器默默占用所有卡 |
 | 启动方式 | 调项目统一启动器（如 `accelerate launch`/`torchrun`），参数全部加引号；支持 `DRY_RUN=1` 打印最终命令 |
 | 归档留痕 | 把启动脚本、YAML、commit、关键环境/命令记录/写入 run 目录（不覆盖已有 run） |
-| 日志 | 命令行输出可 `tee` 到 run 日志；长训放 `tmux`/`setsid`（`nohup ... &` 挡不住进程组清理信号） |
+| 日志与持久化 | 命令行输出可 `tee` 到 run 日志；**长训必须挂载在 tmux 会话中**（会话名 = run_id，使用 `tmux new-session -d -s <run_id> ...`，训练进程常驻 tmux pane；禁止只靠 `nohup ... &` 或裸 `setsid` 后台）。启动后用 `tmux has-session -t <run_id>` 核对，并在 training-status 记录中写明 `tmux_session=<run_id>` |
 | 退出与 hook | 不要用 `exec` 吞掉训后步骤；保留训练退出码，失败也要能触发终报（见 §5） |
 | 冒烟模式 | `SMOKE=1` 走短步训练 + smoke 输出目录 + 独立 run_id，不写正式权重 |
 | 审计友好 | 打印 effective config、run_id、输出绝对路径、GPU 列表、日志路径 |
 
 **禁用/警惕**：`exec <train-cmd>` 之后还会执行的“训后报告/清理”永远不会跑；
 `set -u` 下直接引用未定义环境变量会中途退出；无 tty 时交互式 `read` 会挂；
-把 `output_dir` 写死成仓库内相对路径；在共享机上不做显存预检直接起训。
+把 `output_dir` 写死成仓库内相对路径；在共享机上不做显存预检直接起训；
+**长训只用 `nohup ... &`/裸 `setsid` 起在 tmux 外**（本轮 P0 曾因此被用户纠正：后续所有长训必须先挂 tmux 并记录会话名）。
+
+长训在 tmux 里的标准启动方式（运行配置/命令与前台一致，日志由启动器自身 tee 到 run 目录）：
+
+```bash
+RUN_ID=<run-id>
+tmux new-session -d -s "$RUN_ID" -c "$REPO_ROOT" \
+  "CONFIG_YAML=$CONFIG_YAML bash <train-script> > /tmp/${RUN_ID}_launcher.log 2>&1; echo TRAIN_RC=\$?; exec bash"
+tmux has-session -t "$RUN_ID"
+# 查看：tmux attach -t "$RUN_ID"   或   tmux capture-pane -pt "$RUN_ID" -S -80
+```
 
 ### 3.3 最小启动器骨架（把 `<...>` 换成项目实际值）
 

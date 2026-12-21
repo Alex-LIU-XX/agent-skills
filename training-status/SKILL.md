@@ -24,6 +24,7 @@ description: 临时记录并查询对话中启动的模型训练状态：把训�
 6. **多个任务排队/并行靠多条记录表达**：每个任务一条 `record`，状态用 `running` / `queued`；`show` 和每份文档的「排队与并发」会自动汇总，不要在一个任务里塞进别的任务命令。
 7. **公共目录写不进去不阻断记录**：脚本会 WARN 并保留本地文档；不得因此丢弃本地记录，也不得把密钥/token 写进命令或备注（用 `<REDACTED>`）。
 8. **只做临时状态，不替代正式报告**：训练结束后的评测、结论、复现细节走 `report-spec`；本 skill 的临时文档会按设计消失。
+9. **长训练必须挂载在 tmux 并在记录中留痕**：所有长训练（长跑训练/微调）必须用 `tmux new-session -d -s <训练名称或run_id>` 启动并保持会话存活（禁止只靠 `nohup ... &`/裸 `setsid`）；`record`/`update` 的 `--command` 写实际 tmux 启动命令，`--notes` 必须写明 `tmux_session=<会话名>`；启动后先用 `tmux has-session -t <会话名>` 核对再记录。会话名建议与训练名称一致，方便 `tmux attach -t <训练名称>`。
 
 ## 1. 标准流程（可直接复制的命令）
 
@@ -40,7 +41,7 @@ python3 $SK/training_status.py record \
   --objective '<这次训练要验证/得到什么>' \
   --plan '<分步规划，可多行>' \
   --platform <aihc/dlc/本机> --progress '<初始进度，可省>' \
-  --log-path '<日志或产物路径，可省>' --notes '<备注，可省>'
+  --log-path '<日志或产物路径，可省>' --notes 'tmux_session=<tmux会话名>; <其他备注>'
 
 # 2) 排队/并行任务：再 record 一条，状态写 queued
 python3 $SK/training_status.py record --name <排队任务名> --status queued \
@@ -79,6 +80,7 @@ python3 $SK/training_status.py --selftest      # 改脚本/模板后必跑
 | 计划时长 | 用户估计 / `步数 ÷ 步速` / 参考同类 run | 写“约 Xh”，ETA 由脚本按启动时间+计划时长算 |
 | 训练规划 | 用户说的目标、阶段、后续动作 | 可多行；不要只写“跑训练” |
 | 排队/并行 | 是否还有 `queued`/`running` 任务 | 每个任务单独一条记录，脚本自动列队 |
+| tmux 会话 | 长训练必须挂在 tmux；记录 `tmux_session=<会话名>`（建议 = 训练名称/run_id） | 禁止只 nohup/setsid 裸后台；`tmux has-session -t <name>` 核对后再写记录 |
 | 日志/产物 | 共享盘/日志目录 | 没有就省略，不要编路径 |
 
 ### 1.2 查询时 agent 怎么转述（固定看板）
