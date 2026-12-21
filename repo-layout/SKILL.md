@@ -1,6 +1,6 @@
 ---
 name: repo-layout
-description: 仓库目录规范：把代码/脚本/配置/文档/产物按角色分类归位——工具类脚本进 tools/、bash 启动命令进 scripts/、手写 yaml 配置进 configs/、文档进 docs/、结果与日志进 results/logs，并把杂乱的复现/实验目录整理成标准结构。当用户要求"整理代码/整理仓库/规范目录/代码管理/把脚本分类放置/目录乱"时使用。
+description: 仓库与多项目布局目录规范：把代码/脚本/配置/文档/产物按角色分类归位——工具类脚本进 tools/、bash 启动命令进 scripts/、手写 yaml 配置进 configs/、文档进 docs/、结果与日志进 results/logs，并把杂乱的复现/实验目录整理成标准结构；同时约束 skills 所在目录（如 agent-skills 同目录）只能是文件夹，禁止散落文件。当用户要求"整理代码/整理仓库/规范目录/代码管理/把脚本分类放置/目录乱/整理工作区/agent-skills 同目录有散落文件/workspace 根有散落文件"时使用。
 ---
 
 # repo-layout：仓库目录规范（按文件角色分类归位）
@@ -101,7 +101,70 @@ bash -n <moved>/*.sh
 
 搬深一层就多包一次 `os.path.dirname`。改完打印 `ROOT` 用 `os.path.isdir(os.path.join(ROOT, "<proj>"))` 验证。
 
-## 5. 项目约定（按你的仓库填写）
+## 5. skills 同目录：只能是文件夹
+
+适用：`<skills>/`（如 `agent-skills/`）与各项目文件夹同级，二者共同位于同一个父目录 `<skills-parent>/`：
+
+```text
+<skills-parent>/
+├── <skills>/          # 本技能集合（如 agent-skills/）
+├── <project-a>/       # 项目代码
+└── <project-b>/
+```
+
+判据不取决于这个父目录叫不叫 workspace 根：**只要它是 `<skills>` 所在目录，它下面就只能有文件夹。** 当前 cwd 常在 `<skills>/` 里，最典型的事故是脚本用相对路径输出，文件落到 `<skills-parent>/`：`<skills-parent>/<out>.py`、`<skills-parent>/<out>.json`。VSCode 可以把 `<skills-parent>/` 作为工作区打开；这只影响浏览，不代表可以在里面保存/生成文件。
+
+### 5.1 铁律
+
+1. **`<skills-parent>/` 下只能有文件夹**（项目目录、`<skills>` 本身等）；任何普通文件（`.py/.sh/.md/.json/.xml/.log/.png`，包括隐藏文件）一律不允许。**没有“临时文件/说明文件”例外。**
+2. **产出必须写进归属项目。** 不能因为 cwd 在 `<skills>/` 或 `<skills-parent>/`，就用相对路径把文件写到外面。
+3. **归属不明确先问，不要猜。** 给 2–3 个候选项目及依据；不要默认放 `<skills-parent>/`，也不要塞进 `<skills>/`。
+4. **先定位、再落盘。** 归属项目 ≠ 当前 cwd。用实验名/模型名/文件名在候选项目里检索，或看哪个项目的 `git status` 有相关改动；确认后 `cd` 过去再执行。
+
+### 5.2 落点表
+
+| 产出 | 落点 |
+|---|---|
+| 最终报告 / 文档 | `<project>/docs/...`（按 `report-spec`） |
+| 可复用脚本 | `<project>/tools/` 或 `<project>/scripts/`（按 §2） |
+| 一次性生成脚本、中间 JSON/XML、文档/飞书快照 | `<project>/tmp/<task>-<YYYYMMDD>/`（已 gitignore） |
+| 日志 / 结果 / 图 | `<project>/logs/`、`<project>/results/`（或 `storage-planning` 约定的位置） |
+| 跨项目对比报告 | 放主项目（实验/代码归属方）的 `docs/`，其他项目只做链接，不在 `<skills-parent>/` 新建文件或目录 |
+
+### 5.3 标准做法（可直接复制）
+
+```bash
+# <skills> 换成本技能集合的实际位置
+SKILLS_PARENT="$(dirname "$(git -C <skills> rev-parse --show-toplevel)")"
+
+# 1) 找归属：用实验名/文件名在候选项目里搜
+grep -RIn --exclude-dir=.git "<实验名或文件名关键词>" \
+  "$SKILLS_PARENT"/*/docs "$SKILLS_PARENT"/*/scripts 2>/dev/null | head
+
+# 2) 进入归属项目；后续所有命令与输出都留在这个项目内
+cd "$SKILLS_PARENT/<project>"
+git status --short
+
+# 3) 临时产物放项目内，按任务 + 日期分组
+mkdir -p "tmp/<task>-$(date +%Y%m%d)"
+
+# 4) 收尾审计 skills 同目录（返回 0 才算干净）
+bash <skills>/repo-layout/check_skills_siblings.sh "$SKILLS_PARENT"
+```
+
+- **脚本里的输出路径不能用相对 cwd 的写法。** 用项目根或脚本自身位置推导：
+  `Path(__file__).resolve().parent / "out.json"` 或 `os.path.join(REPO, "tmp", ...)`；不要写 `open("out.json", "w")` 后在 `<skills>/` 里执行。
+- **不要硬编码 `<skills-parent>` 的绝对路径。** 以脚本参数 / 环境变量 / `git rev-parse --show-toplevel` 推导。
+- **临时文件也要有归属。** 「反正是临时文件」不是落 `<skills-parent>/` 的理由；放 `<project>/tmp/...`，用完一并清理。
+- **从父目录开始就先 `cd` 到归属项目。** 不要把 `<skills-parent>/` 或 `<skills>/` 当成默认工作目录；`pwd` 不对时先停下定位，不要直接跑生成脚本。
+
+### 5.4 收尾检查
+
+- `check_skills_siblings.sh` 返回 0；或手动 `find <skills-parent> -mindepth 1 -maxdepth 1 ! -type d` 为空。
+- 新文件落在某个项目内，且 `git status` 能看到（若应入库）或明确被 gitignore（临时产物）。
+- 在归属项目里重跑一次生成命令，确认输出不再出现在 `<skills-parent>/` 或 `<skills>/`。
+
+## 6. 项目约定（按你的仓库填写）
 
 通用分类法在 §1–§2，这里只记录**本仓库和通用法不一样的选择**（扁平/合并、特殊目录、不搬的东西）。模板：
 
