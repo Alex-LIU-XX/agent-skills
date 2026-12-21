@@ -3,8 +3,9 @@
 
 Checks required top-level sections (including the autonomous survey brief),
 idea cards, required fields per card (including a Gx gap reference), stitch-risk
-score fields, placeholders, and external links. Structural errors
-return a non-zero exit code. Warnings do not fail unless --strict is used.
+score fields, 10-point reviewer scores (weights, evidence level, stage caps),
+placeholders, and external links. Structural errors return a non-zero exit
+code. Warnings do not fail unless --strict is used.
 
 Usage:
     python3 validate_proposals.py <report.md>
@@ -39,6 +40,7 @@ REQUIRED_IDEA_FIELDS = [
     "可行性与风险",
     "论文包装",
     "裁缝痕迹评分",
+    "顶会审稿评分",
     "决策",
 ]
 REQUIRED_SCORE_DIMENSIONS = [
@@ -48,6 +50,14 @@ REQUIRED_SCORE_DIMENSIONS = [
     "贡献依赖度",
     "消融隔离难度",
 ]
+REVIEW_TOTAL_RE = re.compile(
+    r"审稿总分\*{0,2}\s*[:：]\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*\*{0,2}\s*/\s*10"
+)
+REVIEW_WEIGHTED_RE = re.compile(
+    r"分项加权\*{0,2}\s*[:：]\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*\*{0,2}\s*/\s*10"
+)
+EVIDENCE_LEVEL_RE = re.compile(r"证据等级\s*[:：]?\s*E([0-3])")
+STAGE_CAPS = {0: 7.5, 1: 8.5, 2: 9.2, 3: 9.7}
 IDEA_HEADING_RE = re.compile(r"(?m)^###\s+方案\s*(\d+)\s*[：:]\s*(.+?)\s*$")
 PLACEHOLDER_RE = re.compile(r"\{\{[^{}]+\}\}|\bTODO\b|\bTBD\b")
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
@@ -113,6 +123,46 @@ def score_from(body: str):
         return None
 
 
+def review_total_from(body: str):
+    match = REVIEW_TOTAL_RE.search(body)
+    if not match:
+        return None
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return None
+
+
+def review_weighted_from(body: str):
+    match = REVIEW_WEIGHTED_RE.search(body)
+    if not match:
+        return None
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return None
+
+
+def evidence_level_from(body: str):
+    match = EVIDENCE_LEVEL_RE.search(body)
+    if not match:
+        return None
+    return int(match.group(1))
+
+
+def review_dimensions_from(body: str):
+    rows = {}
+    for line in body.splitlines():
+        match = re.match(
+            r"^\|\s*D([1-6])\b[^|]*\|\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*%\s*\*{0,2}"
+            r"\s*\|\s*\*{0,2}\s*(\d+(?:\.\d+)?)\s*\*{0,2}\s*\|",
+            line,
+        )
+        if match:
+            rows[int(match.group(1))] = (float(match.group(2)), float(match.group(3)))
+    return rows
+
+
 def validate(text: str, min_ideas: int):
     errors = []
     warnings = []
@@ -172,6 +222,79 @@ def validate(text: str, min_ideas: int):
         for dim in REQUIRED_SCORE_DIMENSIONS:
             if dim not in idea["body"]:
                 errors.append(f"{prefix}: missing score dimension '{dim}'")
+
+        review_total = review_total_from(idea["body"])
+        if review_total is None:
+            errors.append(f"{prefix}: missing '审稿总分：X.X / 10' in 顶会审稿评分")
+        else:
+            if review_total < 0 or review_total > 10:
+                errors.append(f"{prefix}: reviewer score {review_total:g} outside 0-10")
+            dims = review_dimensions_from(idea["body"])
+            missing_dims = [f"D{i}" for i in range(1, 7) if i not in dims]
+            if missing_dims:
+                errors.append(
+                    f"{prefix}: reviewer score missing dimension(s): "
+                    + ", ".join(missing_dims)
+                )
+            else:
+                weight_sum = sum(weight for weight, _ in dims.values())
+                if abs(weight_sum - 100.0) > 0.01:
+                    errors.append(
+                        f"{prefix}: reviewer score weights sum to {weight_sum:g}%, expected 100%"
+                    )
+                for i, (_, val) in sorted(dims.items()):
+                    if val < 0 or val > 10:
+                        errors.append(
+                            f"{prefix}: reviewer dimension D{i} score {val:g} outside 0-10"
+                        )
+                weighted = sum(w * v for w, v in dims.values()) / 100.0
+                shown_weighted = review_weighted_from(idea["body"])
+                if shown_weighted is None:
+                    errors.append(f"{prefix}: missing '分项加权：X.X / 10'")
+                elif abs(shown_weighted - weighted) > 0.15:
+                    errors.append(
+                        f"{prefix}: 分项加权 {shown_weighted:g} does not match "
+                        f"weighted dimensions ({weighted:.2f})"
+                    )
+                if review_total > weighted + 0.11:
+                    errors.append(
+                        f"{prefix}: 审稿总分 {review_total:g} exceeds "
+                        f"weighted score {weighted:.2f}"
+                    )
+                if review_total < weighted - 0.11:
+                    review_text = field_body(idea["body"], "顶会审稿评分")
+                    cap_match = re.search(r"硬性封顶\*{0,2}\s*[:：]([^\n]+)", review_text)
+                    if not cap_match or "未触发" in cap_match.group(1):
+                        errors.append(
+                            f"{prefix}: 审稿总分 {review_total:g} is below weighted "
+                            f"{weighted:.2f} without a triggered cap explanation"
+                        )
+            evidence = evidence_level_from(idea["body"])
+            if evidence is None:
+                errors.append(f"{prefix}: missing 证据等级 E0-E3 in 顶会审稿评分")
+            else:
+                stage_cap = STAGE_CAPS[evidence]
+                if review_total > stage_cap + 1e-6:
+                    errors.append(
+                        f"{prefix}: reviewer score {review_total:g} exceeds "
+                        f"E{evidence} stage cap {stage_cap:g}"
+                    )
+            for required_text in ("硬性封顶", "最敏感假设", "审稿结论"):
+                if required_text not in idea["body"]:
+                    errors.append(
+                        f"{prefix}: 顶会审稿评分 missing '{required_text}'"
+                    )
+            decision_text = field_body(idea["body"], "决策")
+            suggestion = next(
+                (line for line in decision_text.splitlines() if "建议" in line), ""
+            )
+            if review_total < 7.0 and re.search(
+                r"建议\*{0,2}\s*[:：]\s*\*{0,2}\s*主会", suggestion
+            ):
+                warnings.append(
+                    f"{prefix}: reviewer score {review_total:g}/10 < 7.0 but "
+                    "建议 says 主会; align decision with score band"
+                )
 
         gap_text = field_body(idea["body"], "调研缺口")
         idea_gaps = {int(x) for x in re.findall(r"\bG(\d+)\b", gap_text)}
