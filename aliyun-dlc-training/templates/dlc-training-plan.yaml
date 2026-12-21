@@ -1,0 +1,144 @@
+# ============================================================================
+# aliyun-dlc-training 训练计划（生成后必须由使用者确认，确认前不会提交）
+# ----------------------------------------------------------------------------
+# 1) 本文件是「挂载 + 提交」计划；训练超参仍以 training.config 指向的训练 YAML
+#    为唯一真源，本文件用 config_sha256 把它锁住。
+# 2) 任何 <...> 占位符都必须填成真实值；填完先跑 validate_plan.py。
+# 3) 禁止把 API key/secret 写进本文件；只写环境变量名（dlc.secret_envs）。
+# 4) 模型权重/数据集/产物根必须分别落在 role=model/dataset/output 的挂载路径下。
+# 5) 使用者确认后由 approve_plan.py 写 .approval.json；之后再修改本文件会使确认失效。
+# ============================================================================
+api_version: dlc-training/v1
+kind: DLCTrainingPlan
+
+metadata:
+  run_id: "@@RUN_ID@@"
+  job_name: "@@JOB_NAME@@"
+  created_at: "@@CREATED_AT@@"
+  repo_commit: "@@REPO_COMMIT@@"
+  repo_dirty: @@REPO_DIRTY@@
+  # 仅当 repo_dirty=true 时必填：说明为什么带着未提交改动上 DLC 仍是可复现的
+  dirty_reason: "@@DIRTY_REASON@@"
+  description: "@@DESCRIPTION@@"
+
+training:
+  # 已由 train-infra 审核的训练 YAML 与 bash 启动器（宿主仓库路径）
+  config: "@@TRAINING_CONFIG@@"
+  config_sha256: "@@CONFIG_SHA@@"
+  launcher: "@@LAUNCHER@@"
+  launcher_sha256: "@@LAUNCHER_SHA@@"
+
+  # 容器内代码位置。code_delivery=mount 时必须被 role=code 的挂载覆盖；
+  # code_delivery=image 时表示代码已打进镜像（镜像必须包含 repo_commit 对应代码）。
+  container_code_root: "<container-code-root>"
+  # 容器内训练 YAML 路径；必须位于已挂载目录（mount）或代码根下（image）。
+  container_config: "<container-config>"
+  # 容器内实际启动命令（不要依赖宿主绝对路径；需要时先 cd 到容器代码目录）
+  command: |
+    <container-command>
+
+  # 以下三个路径由 train-infra 审核记录填入，需分别被 model/dataset/output 挂载覆盖
+  model_weights_path: "@@MODEL_WEIGHTS_PATH@@"
+  dataset_path: "@@DATASET_PATH@@"
+  run_root: "@@RUN_ROOT@@"
+
+gates:
+  storage_planning:
+    status: passed
+    doc: "@@STORAGE_DOC@@"
+    doc_sha256: "@@STORAGE_DOC_SHA@@"
+  train_infra:
+    status: passed
+    review: "@@REVIEW@@"
+    review_sha256: "@@REVIEW_SHA@@"
+  swanlab_api:
+    status: passed
+    evidence: "@@SWANLAB_EVIDENCE@@"
+    evidence_sha256: "@@SWANLAB_EVIDENCE_SHA@@"
+
+dlc:
+  region: "<region>"
+  endpoint: "<endpoint>"
+  job_type: PyTorchJob
+  resource_id: "<resource-id>"
+  image: "<image>"
+
+  priority: 1
+  replicas: 1
+  accessibility: PRIVATE
+
+  gpus: 8
+  cpu: "184"
+  memory: 1800Gi
+  shared_memory: 1800Gi
+
+  workspace_id: ""
+  job_max_running_time_minutes: 0
+  # mount: 代码在共享存储，由下面的 role=code 挂载提供；image: 代码已打进镜像
+  code_delivery: mount
+
+  vpc_id: "<vpc-id>"
+  switch_id: "<switch-id>"
+  security_group_id: "<security-group-id>"
+  default_route: ""
+  extended_cidrs: []
+
+  enable_rdma: true
+  enable_error_monitoring: true
+  # JindoFS/挂载高级参数（可留空）
+  options: ""
+  # 传给 DLC Settings 的额外字段（高级用法，可留空）
+  settings: {}
+
+  mounts:
+    # 模型权重：必须 ro，挂载路径要覆盖 training.model_weights_path
+    - name: model-weights
+      role: model
+      uri: "<model-uri>"
+      mount_path: "<model-mount-path>"
+      access: ro
+      # 可选：OSS/CPFS 的挂载选项、角色链等（不需要就删掉或留空）
+      options: ""
+      role_arn: ""
+      role_chain: ""
+      enable_cache: false
+
+    # 数据集：建议 ro，挂载路径要覆盖 training.dataset_path
+    - name: dataset
+      role: dataset
+      uri: "<dataset-uri>"
+      mount_path: "<dataset-mount-path>"
+      access: ro
+
+    # 训练代码：code_delivery=mount 时必须覆盖 training.container_code_root
+    - name: code
+      role: code
+      uri: "<code-uri>"
+      mount_path: "<code-mount-path>"
+      access: ro
+
+    # 训练产物：必须 rw，挂载路径要覆盖 training.run_root
+    - name: runs
+      role: output
+      uri: "<runs-uri>"
+      mount_path: "<runs-mount-path>"
+      access: rw
+
+  # 非敏感环境变量；敏感变量只写变量名到 secret_envs
+  env:
+    SWANLAB_MODE: "@@SWANLAB_MODE@@"
+@@SWANLAB_WORKSPACE_ENV_LINE@@
+
+  # 提交时从宿主环境读取；值不进 YAML，提交请求里以 private 变量注入
+@@SECRET_ENVS_BLOCK@@
+
+tracking:
+  swanlab:
+    project: "@@SWANLAB_PROJECT@@"
+    run_name: "@@RUN_ID@@"
+    workspace: "@@SWANLAB_WORKSPACE@@"
+    mode: "@@SWANLAB_MODE@@"
+    # online 模式必须填一个环境变量名；local/disabled/offline 可留空
+    api_key_env: "@@SWANLAB_API_KEY_ENV@@"
+    # check_swanlab_api.py 必须核对过这个文件
+    logger_file: "@@LOGGER_FILE@@"
