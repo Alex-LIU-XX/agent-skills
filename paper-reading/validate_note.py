@@ -6,7 +6,8 @@
   2. 按 reading_depth 要求的章节存在且非空（scan: 1/2/7；understand/reconstruct: 1–9）；
   3. 全文（去掉 HTML 注释后）无未替换占位符 {{...}} / TODO / TBD；
   4. understand/reconstruct 至少有 3 处可回查的原文定位，且第 9 节有出处表；
-  5. 本地 Markdown 相对链接目标存在，外链必须是 http(s)。
+  5. 本地 Markdown 相对链接（含图片）目标存在，外链必须是 http(s)；
+  6. 引用了图但没有任何图片嵌入时给出提醒；图片为空文件、缺 alt、用外链时给出提醒。
 
 只做机械检查，不判断语义质量：证据是否真实、有没有编造、是否通俗准确仍需人工核对。
 
@@ -77,6 +78,10 @@ LOCATOR_RE = re.compile(
     re.IGNORECASE,
 )
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)\n]+)\)")
+IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\n]+)\)")
+FIGURE_REF_RE = re.compile(
+    r"(?:图|Figure|Fig\.?)\s*[A-Z]?\d+(?:\.\d+)*", re.IGNORECASE
+)
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -326,6 +331,47 @@ def check_links(text: str, note_path: Path) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def check_images(text: str, note_path: Path) -> tuple[int, list[str]]:
+    """统计 Markdown 图片嵌入，并提醒外链、空文件、缺 alt 的图片。"""
+    count = 0
+    warnings: list[str] = []
+    for match in IMAGE_RE.finditer(mask_code(mask_comments(text))):
+        count += 1
+        alt = match.group(1).strip()
+        raw = match.group(2).strip()
+        target_match = re.match(r"^(<[^>]+>|\S+)", raw)
+        if not target_match:
+            continue
+        target = target_match.group(1).strip("<>")
+        if not target or "{{" in target or "}}" in target:
+            continue
+        if not alt:
+            warnings.append(f"图片缺 alt 文字/图注：{target}")
+        lower = target.lower()
+        if lower.startswith(("http://", "https://")):
+            warnings.append(f"图片是外链，建议下载到 assets/ 后本地嵌入：{target}")
+            continue
+        if lower.startswith(("data:", "mailto:", "tel:")):
+            continue
+        if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target):
+            continue
+        clean_target = urllib.parse.unquote(
+            target.split("#", 1)[0].split("?", 1)[0]
+        )
+        if not clean_target or clean_target.startswith(("/", "~")):
+            continue
+        candidate = note_path.parent / clean_target
+        if candidate.exists() and candidate.is_file():
+            try:
+                if candidate.stat().st_size < 1024:
+                    warnings.append(
+                        f"图片文件小于 1 KB，可能是空图/占位图：{target}（{candidate}）"
+                    )
+            except OSError:
+                pass
+    return count, warnings
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="校验 paper-reading 阅读笔记的 front matter、章节、占位符与链接。",
@@ -354,9 +400,17 @@ def main(argv: list[str] | None = None) -> int:
     placeholder_errors = check_placeholders(content)
     evidence_errors, locator_count = check_evidence(content, sections, depth)
     link_errors, link_warnings = check_links(raw_text, note_path)
+    image_count, image_warnings = check_images(raw_text, note_path)
+    figure_refs = len(FIGURE_REF_RE.findall(masked_body))
 
     errors = fm_errors + section_errors + placeholder_errors + evidence_errors + link_errors
-    warnings = link_warnings
+    warnings = link_warnings + image_warnings
+    if image_count == 0 and figure_refs > 0:
+        warnings.append(
+            "正文提到了图（共 "
+            f"{figure_refs} 处）但没有任何图片嵌入；引用关键图表时请按 skill §3.5 "
+            "直接嵌图，不要只写「见图 X」"
+        )
 
     if depth in ("understand", "reconstruct"):
         sec6 = sections.get(6)
@@ -388,13 +442,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"paper-reading note validation: {note_path}")
         print(
             f"reading_depth: {depth} | paper_type: {meta.get('paper_type', '?')} | "
-            f"sections: {len(sections)}"
+            f"sections: {len(sections)} | images: {image_count}"
         )
         checks = [
             ("front matter 字段与枚举", fm_errors),
             ("必备章节与非空", section_errors),
             ("占位符检查", placeholder_errors),
             ("本地链接检查", link_errors),
+            (f"图片嵌入（{image_count} 张）", []),
         ]
         if depth == "scan":
             checks.insert(3, ("可回查定位（速览不强制）", []))
