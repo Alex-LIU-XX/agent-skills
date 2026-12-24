@@ -26,7 +26,8 @@ description: "把 DSH 终端里的 AI 会话与飞书打通：回合结束自动
 |---|---|
 | 「启用飞书通知」「开启完成通知」「安装这个 skill」 | 运行 `scripts/setup.py`（可带 `--workspace <当前工作区>`、`--min-seconds`），确认 `setup.py --check` 通过；明确告知需要重启 DSH 才生效。若当前有会话会 live reload，先说明可能重启当前会话。 |
 | 「开启远程控制」「用飞书远程指挥」 | 未安装则先运行 `setup.py`；再运行 `remote_control.py --daemon`，并用 `--status` 确认；让用户在飞书私聊机器人发 `!ping`。 |
-| 「关闭远程控制」 | 运行 `remote_control.py --stop`；用户要彻底停用通知 hook 时再运行 `setup.py --uninstall`。 |
+| 「开启远程控制并让它随 dsh-tui 自启」 | 运行 `setup.py --auto-start-remote`（写 SessionStart hook + `remote.autostart=true`）；再运行 `remote_control.py --ensure-daemon`。重启 dsh-tui 后让用户发 `!ping`。 |
+| 「关闭远程控制」 | 运行 `remote_control.py --stop`；关闭随 dsh-tui 自启用 `setup.py --no-auto-start-remote`；用户要彻底停用通知 hook 时再运行 `setup.py --uninstall`。 |
 | 「为什么没收到通知」 | 运行 `setup.py --check`，看 `logs/notify.log` / `logs/remote.err`，按 §7 排障；不要把命令丢给用户自己查。 |
 
 执行 setup 前提醒：会改 DSH profile 的 `cordis.patch.yml`，可能需要重启当前会话。除非用户明确要求，不要用 `--force` 重写已有配置。hook 在 DSH 启动时读取，**重启是硬性的**。
@@ -111,6 +112,8 @@ python3 <skills>/lark-terminal-bridge/scripts/setup.py \
 | `--profile <name>` | DSH profile，默认 `$DSH_PROFILE` 或 `dsh-tui`。 |
 | `--bridge-home <dir>` | 覆盖 `$DSH_HOME/lark-bridge`。 |
 | `--force` | 重写已有 `config.json`（默认保留已有设置）。 |
+| `--auto-start-remote` | 每次 dsh-tui 会话启动时自动 ensure 远程 daemon（写 SessionStart hook + `remote.autostart=true`）；默认关。 |
+| `--no-auto-start-remote` | 关闭自启（保留手动 `--daemon`）。 |
 | `--skip-profile-patch` | 只生成配置和 `hooks.json`，不动 profile。 |
 | `--check` | 检查配置、登录、hook、在线会话、守护进程。 |
 | `--check-events` | 配合 `--check`，额外探测事件订阅。 |
@@ -156,7 +159,7 @@ python3 <skills>/lark-terminal-bridge/scripts/lark_notify.py --test
 - 保护项：`stop_hook_active=true` 或非 Stop 事件会跳过；hook 命令带 `|| true`，失败只进日志、不阻塞 Stop。
 - 最后回复末尾可在 `notify.max_chars` 截断；完整内容在终端。
 
-> 完成通知**没有常驻进程/守护进程**：它是 profile 级的 Stop hook，`dsh-tui` 启动时自动加载。安装一次后，每次开 `dsh-tui` 都会自动生效，不需要再手动启动任何服务。只有“收飞书消息并注入会话”的远程控制才需要 `remote_control.py --daemon`。
+> 完成通知**没有常驻进程/守护进程**：它是 profile 级的 Stop hook，`dsh-tui` 启动时自动加载。安装一次后，每次开 `dsh-tui` 都会自动生效，不需要再手动启动任何服务。只有“收飞书消息并注入会话”的远程控制才需要 `remote_control.py --daemon`；如果开了 `remote.autostart`，它也会在每次 dsh-tui 启动时自动 ensure。
 
 ### 4.2 启动远程控制
 
@@ -173,15 +176,26 @@ python3 <skills>/lark-terminal-bridge/scripts/remote_control.py --status
   - **回复某条完成通知**，这条消息会发给该通知对应的会话（回复优先于当前目标，并把目标切过去）；
   - `!sessions` 列出在线会话，`!use 2` / `!use <id前缀>` 切换。
 
+想让远程 daemon 也随 `dsh-tui` 自启：
+
+```bash
+python3 <skills>/lark-terminal-bridge/scripts/setup.py --auto-start-remote
+python3 <skills>/lark-terminal-bridge/scripts/remote_control.py --ensure-daemon
+```
+
+- `setup.py --auto-start-remote` 会在 `hooks.json` 写入 `SessionStart` hook；每次 dsh-tui 会话启动时运行 `remote_control.py --ensure-daemon`，已在运行就跳过。
+- **写完要重启 dsh-tui**（hook 插件在启动时读取 `hooks.json`）；也可以先 `--ensure-daemon` 让当前会话立即生效。
+- 关闭：`setup.py --no-auto-start-remote` + `remote_control.py --stop`。
+
 停止：
 
 ```bash
 python3 <skills>/lark-terminal-bridge/scripts/remote_control.py --stop
 ```
 
-> 机器重启后需要重新 `--daemon`（本 skill 不安装系统服务）。不要用 `kill -9` 直接杀 lark-cli 的 Node 包装进程；那会把真正的消费进程留成孤儿。用 `--stop`。
+> 开启自启后，重启机器再开 dsh-tui 会自动 ensure；未开启时需要手动 `--daemon`。不要用 `kill -9` 直接杀 lark-cli 的 Node 包装进程；那会把真正的消费进程留成孤儿。用 `--stop`。
 
-### 4.4 多终端 / 多会话行为
+### 4.3 多终端 / 多会话行为
 
 以下指**同一台机器、同一个 DSH profile** 下的多个 TUI 会话：
 
@@ -192,7 +206,7 @@ python3 <skills>/lark-terminal-bridge/scripts/remote_control.py --stop
 - **终端页面状态**：两个终端都要停在各自的对话页，才能接收飞书注入；停在主界面的终端仍然能发完成通知，但收不到远程指令。
 - **不同 profile**：hook 按 profile 安装；另一个 profile 需要单独 `setup.py --profile <name>`。不同机器/不同 bridge home 是两套独立状态，别把同一机器人账号同时跑多个远程守护进程当广播用。
 
-### 4.3 手动注入（不经过飞书）
+### 4.4 手动注入（不经过飞书）
 
 ```bash
 python3 <skills>/lark-terminal-bridge/scripts/inject_prompt.py --list
@@ -246,6 +260,7 @@ python3 <skills>/lark-terminal-bridge/scripts/inject_prompt.py \
 | `remote.target_cwd` | 空 | 按工作区自动选目标；空则按最新在线会话。 |
 | `remote.max_text_chars` | `4000` | 飞书文本长度上限。 |
 | `remote.reply_to_notification` | `true` | 是否记录通知→会话映射，支持“回复通知继续”。 |
+| `remote.autostart` | `false` | 是否在每次 dsh-tui 启动时自动 ensure 远程 daemon（对应 `setup.py --auto-start-remote`）。 |
 | `paths.lark_cli` / `paths.dsh_tui` | 安装时探测 | 可执行文件路径。 |
 | `paths.tui_data_dir` | `~/.dsh-tui` | DSH TUI 数据目录（注入 socket 与 session index）。 |
 | `hook.timeout_sec` | `10` | hooks.json 里 Stop hook 的父进程超时（实际通知已 detach）。 |
@@ -274,6 +289,7 @@ python3 <skills>/lark-terminal-bridge/scripts/inject_prompt.py \
 | 飞书私聊 `!ping` 没回 | 守护进程没启动；事件订阅没配；不是白名单账号；发在群里；启动前的旧消息被过滤。看 `logs/remote.err` 与 `logs/remote.log`。 |
 | `!ping` 回了但普通文本不生效 | 目标会话不在对话页；输入框有草稿；目标会话已退出。发 `!sessions`、`!use`，并让终端进入会话页、清空输入框。 |
 | 报 `missing scope im:message.send_as_user` | 这是用“用户身份”发消息才需要的 scope，本桥接用机器人身份，不需要；不要为这个反复重新授权。 |
+| 每次开 dsh-tui 没自动拉起远程 | 还没开自启：运行 `setup.py --auto-start-remote`，然后重启 dsh-tui 让 `SessionStart` hook 生效；确认 `setup.py --check` 显示 autostart 开。只收通知则不需要 daemon。 |
 | 会话标题显示“未命名会话” | TUI 的 `session-index.json` 对新会话有延迟；第一次完成通知会把标题写入 `state/notifications.jsonl` 作为缓存。也可用 `!sessions` 看 cwd/id 后用 `!use <id前缀>`。 |
 | 回放/调试时守护进程连接秒退 | `lark-cli event consume` 把 **stdin EOF** 当退出信号。`remote_control.py` 用管道保持 stdin 打开，并给消费进程独立进程组；**用 `--stop` 停**，不要只杀包装进程（会留下孤儿 native 进程并占用管道）。 |
 | 切换 lark-cli 账号后通知不到 | 换了应用/租户后 `open_id` 会变；重新 `setup.py --force`（或用 `--check` 查看 owner 是否一致）。 |

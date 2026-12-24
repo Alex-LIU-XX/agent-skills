@@ -849,6 +849,14 @@ def _validate_for_daemon(config: Dict[str, Any]) -> None:
     find_binary(str(config.get("paths", {}).get("lark_cli") or "lark-cli"))
 
 
+def _ensure_daemon(config: Dict[str, Any]) -> int:
+    if is_remote_running(config):
+        pid = remote_daemon_pid(config)
+        print(f"remote_control: 已在运行 pid={pid}")
+        return 0
+    return _daemonize(config, dry_run=False, dedupe=True)
+
+
 def _daemonize(config: Dict[str, Any], dry_run: bool, dedupe: bool) -> int:
     _validate_for_daemon(config)
     if os.name != "posix":
@@ -987,6 +995,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="飞书消息 -> DSH TUI 远程控制桥接")
     parser.add_argument("--config", help="桥接配置路径")
     parser.add_argument("--daemon", action="store_true", help="后台启动")
+    parser.add_argument("--ensure-daemon", action="store_true", help="已在运行则跳过，否则后台启动")
     parser.add_argument("--status", action="store_true", help="查看状态")
     parser.add_argument("--stop", action="store_true", help="停止后台进程")
     parser.add_argument("--replay", metavar="FILE", help="回放 NDJSON 事件（测试用，- 表示 stdin）")
@@ -997,9 +1006,20 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[List[str]] = None) -> int:
     args = parse_args(argv)
-    selected = sum([bool(args.daemon), bool(args.status), bool(args.stop), bool(args.replay)])
+    selected = sum(
+        [
+            bool(args.daemon),
+            bool(args.ensure_daemon),
+            bool(args.status),
+            bool(args.stop),
+            bool(args.replay),
+        ]
+    )
     if selected > 1:
-        print("remote_control: --daemon/--status/--stop/--replay 只能选一个", file=sys.stderr)
+        print(
+            "remote_control: --daemon/--ensure-daemon/--status/--stop/--replay 只能选一个",
+            file=sys.stderr,
+        )
         return 2
     try:
         config = load_config(args.config)
@@ -1015,6 +1035,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 config, dry_run=args.dry_run, replay=True, dedupe=not args.no_dedupe
             )
             return daemon.run_replay(args.replay)
+        if args.ensure_daemon:
+            return _ensure_daemon(config)
         if args.daemon:
             if args.dry_run:
                 log("后台 dry-run 模式：仍会消费事件，但不回复、不注入")

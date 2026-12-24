@@ -73,6 +73,11 @@ def strip_managed_block(text: str) -> str:
     return MANAGED_BLOCK_RE.sub("", text)
 
 
+def extract_managed_block(text: str) -> str:
+    match = MANAGED_BLOCK_RE.search(text)
+    return match.group(0).strip() if match else ""
+
+
 def profile_verification(profile: str, *, expect_id: bool = True) -> Tuple[Optional[bool], str]:
     """Ask dsh to compose the profile; verify our plugin id is present."""
     dsh = shutil.which("dsh")
@@ -145,25 +150,53 @@ def build_hook_command(config_path: Path, notify_log: Path) -> str:
     )
 
 
+def build_ensure_command(config_path: Path, remote_log: Path) -> str:
+    return " ".join(
+        [
+            shlex.quote(sys.executable),
+            shlex.quote(str(REMOTE_SCRIPT)),
+            "--ensure-daemon",
+            "--config",
+            shlex.quote(str(config_path)),
+            ">>",
+            shlex.quote(str(remote_log)),
+            "2>&1",
+            "||",
+            "true",
+        ]
+    )
+
+
 def write_hooks_json(config: Dict[str, Any], config_path: Path) -> Path:
     paths = home_paths(config)
     hooks_path = paths["home"] / "hooks.json"
     timeout_sec = int(config.get("hook", {}).get("timeout_sec") or 10)
-    payload = {
-        "hooks": {
-            "Stop": [
-                {
-                    "hooks": [
-                        {
-                            "type": "command",
-                            "command": build_hook_command(config_path, paths["notify_log"]),
-                            "timeout": max(3, timeout_sec),
-                        }
-                    ]
-                }
-            ]
-        }
+    hooks: Dict[str, Any] = {
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": build_hook_command(config_path, paths["notify_log"]),
+                        "timeout": max(3, timeout_sec),
+                    }
+                ]
+            }
+        ]
     }
+    if config.get("remote", {}).get("autostart"):
+        hooks["SessionStart"] = [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": build_ensure_command(config_path, paths["remote_log"]),
+                        "timeout": 20,
+                    }
+                ]
+            }
+        ]
+    payload = {"hooks": hooks}
     save_json_atomic(hooks_path, payload, mode=0o600)
     return hooks_path
 
@@ -180,6 +213,9 @@ def install_profile_patch(profile: str, block: str, *, verify: bool = True) -> T
         )
     original_text = patch_path.read_text(encoding="utf-8")
     original_mode = patch_path.stat().st_mode & 0o777
+    existing_block = extract_managed_block(original_text)
+    if existing_block and existing_block == block.strip():
+        return True, "profile 补丁已是最新"
     base = strip_managed_block(original_text).rstrip()
     new_text = (base + "\n\n" if base else "") + block
     if new_text == original_text:
@@ -319,6 +355,8 @@ def desired_config(
         config.setdefault("notify", {})["chat_id"] = args.chat_id
     if args.workspace is not None:
         config.setdefault("remote", {})["target_cwd"] = args.workspace
+    if args.auto_start_remote is not None:
+        config.setdefault("remote", {})["autostart"] = bool(args.auto_start_remote)
 
     config.setdefault("setup", {})
     config["setup"]["profile"] = args.profile
@@ -387,6 +425,8 @@ def install(args: argparse.Namespace) -> int:
     config = load_config(config_path)
     hooks_path = write_hooks_json(config, config_path)
     print(f"  ✓ hooks {hooks_path}")
+    if config.get("remote", {}).get("autostart"):
+        print("  ✓ 远程 daemon 会在每次 dsh-tui 启动时自动拉起（SessionStart hook）")
 
     online_sessions = list_live_sessions(config)
     if online_sessions and not args.skip_profile_patch:
@@ -418,13 +458,22 @@ def install(args: argparse.Namespace) -> int:
         f"\n     {shlex.quote(sys.executable)} {shlex.quote(str(NOTIFY_SCRIPT))} "
         f"--test --config {shlex.quote(str(config_path))}"
     )
-    print(
-        "  3) 启动远程控制（飞书私聊机器人发 !ping 或普通任务文本）："
-        f"\n     {shlex.quote(sys.executable)} {shlex.quote(str(REMOTE_SCRIPT))} "
-        f"--daemon --config {shlex.quote(str(config_path))}"
-        f"\n     {shlex.quote(sys.executable)} {shlex.quote(str(REMOTE_SCRIPT))} "
-        f"--status --config {shlex.quote(str(config_path))}"
-    )
+    if config.get("remote", {}).get("autostart"):
+        print(
+            "  3) 远程控制已设为随 dsh-tui 自启；当前会话可立即："
+            f"\n     {shlex.quote(sys.executable)} {shlex.quote(str(REMOTE_SCRIPT))} "
+            f"--ensure-daemon --config {shlex.quote(str(config_path))}"
+            f"\n     {shlex.quote(sys.executable)} {shlex.quote(str(REMOTE_SCRIPT))} "
+            f"--status --config {shlex.quote(str(config_path))}"
+        )
+    else:
+        print(
+            "  3) 启动远程控制（飞书私聊机器人发 !ping 或普通任务文本）："
+            f"\n     {shlex.quote(sys.executable)} {shlex.quote(str(REMOTE_SCRIPT))} "
+            f"--daemon --config {shlex.quote(str(config_path))}"
+            f"\n     {shlex.quote(sys.executable)} {shlex.quote(str(REMOTE_SCRIPT))} "
+            f"--status --config {shlex.quote(str(config_path))}"
+        )
     print("  注意：远程控制只接受私聊白名单用户；目标会话需停在对话页。")
     return 0
 
@@ -497,6 +546,8 @@ def check(args: argparse.Namespace) -> int:
         f"阈值 {config.get('notify', {}).get('min_seconds')}s · "
         f"chat {config.get('notify', {}).get('chat_id') or 'owner 私聊'}"
     )
+    autostart = bool(config.get("remote", {}).get("autostart"))
+    print(f"  autostart: {'远程 daemon 随 dsh-tui 自启' if autostart else '关闭（需手动 --daemon）'}")
     allowed = config.get("remote", {}).get("allowed_open_ids") or []
     print(f"  remote : {len(allowed)} 个允许用户 · target_cwd={config.get('remote', {}).get('target_cwd') or '自动(最新)'}")
 
@@ -519,7 +570,21 @@ def check(args: argparse.Namespace) -> int:
     installed = PATCH_START in text
     print(f"  hook   : {'已安装' if installed else '未安装'}（{patch_path}）")
     hooks_path = home_paths(config)["home"] / "hooks.json"
-    print(f"  hooks.json: {'✓' if hooks_path.exists() else '✗'} {hooks_path}")
+    hooks_exists = hooks_path.exists()
+    has_session_start = False
+    if hooks_exists:
+        try:
+            hooks_data = json.loads(hooks_path.read_text(encoding="utf-8"))
+            hooks_map = hooks_data.get("hooks") if isinstance(hooks_data, dict) else None
+            has_session_start = isinstance(hooks_map, dict) and "SessionStart" in hooks_map
+        except (OSError, json.JSONDecodeError):
+            pass
+    print(
+        f"  hooks.json: {'✓' if hooks_exists else '✗'} {hooks_path}"
+        f" · SessionStart={'✓' if has_session_start else '✗'}"
+    )
+    if config.get("remote", {}).get("autostart") and not has_session_start:
+        print("  ! autostart=true 但 hooks.json 没有 SessionStart；重新运行 setup.py --auto-start-remote")
 
     sessions = list_live_sessions(config)
     titles = session_titles(config)
@@ -550,6 +615,19 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--chat-id", help="通知发送到群聊/指定 chat（默认发给 owner 私聊）")
     parser.add_argument("--allow-open-id", action="append", default=[], help="额外允许远程控制的 open_id，可重复")
     parser.add_argument("--workspace", help="远程控制的默认会话工作区")
+    remote_autostart = parser.add_mutually_exclusive_group()
+    remote_autostart.add_argument(
+        "--auto-start-remote",
+        dest="auto_start_remote",
+        action="store_true",
+        help="每次 dsh-tui 启动时自动拉起远程守护进程（SessionStart hook）",
+    )
+    remote_autostart.add_argument(
+        "--no-auto-start-remote",
+        dest="auto_start_remote",
+        action="store_false",
+        help="关闭随 dsh-tui 自启（保留手动 --daemon）",
+    )
     parser.add_argument("--min-seconds", type=int, help="完成通知的最短回合耗时（默认 8 秒，0=每个回合都通知）")
     parser.add_argument("--force", action="store_true", help="重写已有 config.json")
     parser.add_argument("--skip-profile-patch", action="store_true", help="不修改 profile，只生成配置与 hooks.json")
@@ -557,6 +635,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--check", action="store_true", help="检查当前安装状态")
     parser.add_argument("--check-events", action="store_true", help="附带探测飞书事件订阅（约 2 秒）")
     parser.add_argument("--uninstall", action="store_true", help="从 profile 补丁移除托管块")
+    parser.set_defaults(auto_start_remote=None)
     return parser.parse_args(argv)
 
 

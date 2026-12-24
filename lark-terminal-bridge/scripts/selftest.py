@@ -450,6 +450,27 @@ def test_send_retry() -> None:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_hooks_autostart() -> None:
+    root = Path(tempfile.mkdtemp(prefix="lb-hooks-", dir="/tmp"))
+    try:
+        config = make_env(root)
+        config_path = Path(config["_config_path"])
+        config["remote"]["autostart"] = False
+        hooks_path = setup.write_hooks_json(config, config_path)
+        data = json.loads(hooks_path.read_text(encoding="utf-8"))
+        assert "Stop" in data["hooks"] and "SessionStart" not in data["hooks"]
+        config["remote"]["autostart"] = True
+        hooks_path = setup.write_hooks_json(config, config_path)
+        data = json.loads(hooks_path.read_text(encoding="utf-8"))
+        assert "SessionStart" in data["hooks"]
+        session = data["hooks"]["SessionStart"][0]["hooks"][0]
+        assert "--ensure-daemon" in session["command"]
+        assert "|| true" in session["command"]
+        assert "Stop" in data["hooks"]
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_cleanup_does_not_clobber() -> None:
     root = Path(tempfile.mkdtemp(prefix="lb-clean-", dir="/tmp"))
     try:
@@ -473,6 +494,7 @@ def test_setup_block() -> None:
     stripped = setup.strip_managed_block(existing)
     assert "lark-terminal-bridge" not in stripped
     assert "head: []" in stripped and "tail: []" in stripped
+    assert setup.extract_managed_block(existing) == block.strip()
     command = setup.build_hook_command(Path("/tmp/a b/config.json"), Path("/tmp/a b/notify.log"))
     assert "--detach" in command and "--config" in command and "|| true" in command
 
@@ -489,6 +511,7 @@ TESTS = [
     test_daemon_filters,
     test_daemon_mapping_route,
     test_send_retry,
+    test_hooks_autostart,
     test_cleanup_does_not_clobber,
     test_setup_block,
 ]

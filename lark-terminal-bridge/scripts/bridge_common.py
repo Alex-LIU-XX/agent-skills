@@ -54,6 +54,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "target_session": "",
         "target_cwd": "",
         "max_text_chars": 4000,
+        "autostart": False,
         "reply_to_notification": True,
     },
     "paths": {
