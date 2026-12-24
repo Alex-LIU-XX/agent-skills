@@ -628,7 +628,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         action="store_false",
         help="关闭随 dsh-tui 自启（保留手动 --daemon）",
     )
-    parser.add_argument("--min-seconds", type=int, help="完成通知的最短回合耗时（默认 8 秒，0=每个回合都通知）")
+    parser.add_argument("--min-seconds", type=int, help="完成通知的最短回合耗时（默认 0=每个回合都通知；调大可过滤短回合）")
     parser.add_argument("--force", action="store_true", help="重写已有 config.json")
     parser.add_argument("--skip-profile-patch", action="store_true", help="不修改 profile，只生成配置与 hooks.json")
     parser.add_argument("--no-verify", action="store_true", help="不运行 dsh --dump-config 校验")

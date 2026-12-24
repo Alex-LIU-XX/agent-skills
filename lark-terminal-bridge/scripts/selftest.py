@@ -21,6 +21,7 @@ from unittest import mock
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import bootstrap  # noqa: E402
 import bridge_common as common  # noqa: E402
 import inject_prompt  # noqa: E402
 import lark_notify  # noqa: E402
@@ -484,6 +485,25 @@ def test_cleanup_does_not_clobber() -> None:
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_bootstrap_helpers() -> None:
+    root = Path(tempfile.mkdtemp(prefix="lb-boot-", dir="/tmp"))
+    try:
+        hooks = root / "hooks.json"
+        hooks.write_text(json.dumps({"hooks": {"Stop": []}}), encoding="utf-8")
+        assert bootstrap.hooks_status(hooks) == (True, True, False)
+        hooks.write_text(json.dumps({"hooks": {"Stop": [], "SessionStart": []}}), encoding="utf-8")
+        assert bootstrap.hooks_status(hooks) == (True, True, True)
+        args = bootstrap.parse_args(["--workspace", "/tmp/project"])
+        command = bootstrap.build_setup_command(args, "dsh-tui", auto_start=True)
+        assert "--workspace" in command and "--auto-start-remote" in command
+        args2 = bootstrap.parse_args(["--no-auto-start-remote"])
+        command2 = bootstrap.build_setup_command(args2, "dsh-tui", auto_start=False)
+        assert "--no-auto-start-remote" in command2
+        assert common.DEFAULT_CONFIG["notify"]["min_seconds"] == 0
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_setup_block() -> None:
     block = setup.build_managed_block(Path("/tmp/a b/config.json"), Path("/tmp/a b/hooks.json"))
     assert "lark-terminal-bridge-hooks" in block
@@ -512,6 +532,7 @@ TESTS = [
     test_daemon_mapping_route,
     test_send_retry,
     test_hooks_autostart,
+    test_bootstrap_helpers,
     test_cleanup_does_not_clobber,
     test_setup_block,
 ]

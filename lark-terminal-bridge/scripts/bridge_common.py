@@ -44,7 +44,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "owner": {"open_id": "", "name": ""},
     "notify": {
         "enabled": True,
-        "min_seconds": 8,
+        "min_seconds": 0,
         "max_chars": 800,
         "title": "DSH 工作完成",
         "chat_id": "",

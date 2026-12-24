@@ -1,11 +1,23 @@
 ---
 name: lark-terminal-bridge
-description: "把 DSH 终端里的 AI 会话与飞书打通：回合结束自动发飞书完成通知；可用飞书私聊远程给运行中的 DSH 会话发指令，回复完成通知可继续同一会话。当用户说「启用飞书通知」「开启飞书远程控制」「工作完成发飞书」「飞书通知我」「终端跑完了发消息」「用飞书控制终端」「飞书远程指挥 AI」「在飞书里继续这个任务」时使用。"
+description: "把 DSH 终端里的 AI 会话与飞书打通：回合结束自动发飞书完成通知；可用飞书私聊远程给运行中的 DSH 会话发指令，回复完成通知可继续同一会话；首次使用会自动完成全部安装。当用户说「启用飞书通知」「开启飞书远程控制」「工作完成发飞书」「飞书通知我」「终端跑完了发消息」「用飞书控制终端」「飞书远程指挥 AI」「在飞书里继续这个任务」时使用。"
 ---
 
 # lark-terminal-bridge：DSH 终端 ↔ 飞书
 
 > 让人离开终端也能收到「AI 干完了」的飞书消息；更进一步，在飞书里回一句话，就能让原来那个 DSH 会话继续干活。
+
+## 首次使用：自动安装（先做）
+
+只要本 skill 第一次被调用，或用户第一次要求飞书通知/远程控制，**不要先让用户敲 setup**，先运行：
+
+```bash
+python3 <skills>/lark-terminal-bridge/scripts/bootstrap.py
+```
+
+它会自动完成全部安装：检测 profile/config/hooks，缺什么就调用 `setup.py` 补齐；首次安装默认开启 Stop hook、`SessionStart` 远程自启、`min_seconds=0`（每个回合都通知）；并启动/确保远程 daemon。已安装则只检查/ensure，不覆盖已有配置。只有 lark-cli 未登录/缺权限时，才让用户处理登录。
+
+首次安装/补齐 profile 后，要告诉用户：**重启 dsh-tui 让新 hook 生效**；当前 daemon 已启动。需要固定远程默认目标可加 `--workspace <当前工作区>`。
 
 ## 0. 铁律（先读）
 
@@ -24,7 +36,7 @@ description: "把 DSH 终端里的 AI 会话与飞书打通：回合结束自动
 
 | 用户说 | 你应该做 |
 |---|---|
-| 「启用飞书通知」「开启完成通知」「安装这个 skill」 | 运行 `scripts/setup.py`（可带 `--workspace <当前工作区>`、`--min-seconds`），确认 `setup.py --check` 通过；明确告知需要重启 DSH 才生效。若当前有会话会 live reload，先说明可能重启当前会话。 |
+| 首次使用 / 「启用飞书通知」「开启完成通知」「安装这个 skill」 | 运行 `scripts/bootstrap.py`（自动完整安装，已装则检查/ensure）；不要先让用户自己跑 setup。它会调用 setup 并确保 daemon；明确告知需要重启 DSH 才生效。 |
 | 「开启远程控制」「用飞书远程指挥」 | 未安装则先运行 `setup.py`；再运行 `remote_control.py --daemon`，并用 `--status` 确认；让用户在飞书私聊机器人发 `!ping`。 |
 | 「开启远程控制并让它随 dsh-tui 自启」 | 运行 `setup.py --auto-start-remote`（写 SessionStart hook + `remote.autostart=true`）；再运行 `remote_control.py --ensure-daemon`。重启 dsh-tui 后让用户发 `!ping`。 |
 | 「关闭远程控制」 | 运行 `remote_control.py --stop`；关闭随 dsh-tui 自启用 `setup.py --no-auto-start-remote`；用户要彻底停用通知 hook 时再运行 `setup.py --uninstall`。 |
@@ -59,6 +71,7 @@ DSH 回合结束
 | `scripts/inject_prompt.py` | 往运行中的 DSH TUI 会话注入文本。供守护进程和人工调试使用。 |
 | `scripts/remote_control.py` | 守护进程。消费 `im.message.receive_v1`，做白名单/去重/命令处理，再注入会话；也可回放事件做离线测试。 |
 | `scripts/setup.py` | 一次性安装：写 `config.json`、`hooks.json`，把 Stop hook 托管块写入 profile 的 `cordis.patch.yml`，并做 profile 组成校验。 |
+| `scripts/bootstrap.py` | 首次使用自动安装：检测未安装/不完整就调 `setup.py`（默认含 Stop hook、远端自启、`min_seconds=0`），再 ensure daemon；已安装则只检查/ensure。 |
 | `scripts/selftest.py` | 全离线自测（不访问飞书、不碰真实 TUI 会话）。 |
 
 **为什么 hook 要用隔离的本地 shell 组**：DSH 的 `workspace-write` 沙箱在某些主机上没有可用后端（会直接拒绝执行），而且即使有，`lark-cli` 可能需要在工作区之外刷新凭证、桥接也要写日志。`setup.py` 因此在 profile 补丁里插入一个只隔离 `shell` 的 group，用 `dsh-bash-local` 执行**这一条**桥接 hook。不要随手删掉这个 group，否则通知会因沙箱失败而静默。
@@ -93,12 +106,13 @@ $DSH_HOME/lark-bridge/          # 或 $LARK_BRIDGE_HOME
 3. **DSH TUI**：本机版本带每会话注入 socket（`~/.dsh-tui/inject/servers.json`）和 `@deepseek-ai/dsh-hooks-claude-code`。`scripts/setup.py` 会自动检查 profile。
 4. **不要求** `im:message.send_as_user`。桥接收发都用机器人身份；用用户身份发消息会报这个 scope，属于正常现象。
 
-## 3. 安装
+## 3. 安装（手动 / 改配置）
+
+首次使用优先让 AI 运行 `bootstrap.py`（见上文）。下面是手动安装或调整配置用的 `setup.py`：
 
 ```bash
 python3 <skills>/lark-terminal-bridge/scripts/setup.py \
-  --workspace <你的工作区> \
-  --min-seconds 8
+  --workspace <你的工作区>
 ```
 
 常用参数：
@@ -106,13 +120,13 @@ python3 <skills>/lark-terminal-bridge/scripts/setup.py \
 | 参数 | 说明 |
 |---|---|
 | `--workspace <dir>` | 远程控制默认目标会话的工作区；不填则默认最新在线会话。 |
-| `--min-seconds N` | 完成通知最短触发耗时，默认 8 秒；`0` = 每个回合都通知。 |
+| `--min-seconds N` | 完成通知最短触发耗时，默认 `0` = 每个回合都通知；调大可以过滤短回合。 |
 | `--chat-id <oc_...>` | 完成通知发到指定群/会话；默认发给 `owner` 私聊。远程控制仍只收私聊。 |
 | `--allow-open-id <ou_...>` | 额外允许远程控制的用户，可重复。默认 owner 自己。 |
 | `--profile <name>` | DSH profile，默认 `$DSH_PROFILE` 或 `dsh-tui`。 |
 | `--bridge-home <dir>` | 覆盖 `$DSH_HOME/lark-bridge`。 |
 | `--force` | 重写已有 `config.json`（默认保留已有设置）。 |
-| `--auto-start-remote` | 每次 dsh-tui 会话启动时自动 ensure 远程 daemon（写 SessionStart hook + `remote.autostart=true`）；默认关。 |
+| `--auto-start-remote` | 每次 dsh-tui 会话启动时自动 ensure 远程 daemon（写 SessionStart hook + `remote.autostart=true`）；手动 setup 默认关，`bootstrap.py` 首次安装默认开启。 |
 | `--no-auto-start-remote` | 关闭自启（保留手动 `--daemon`）。 |
 | `--skip-profile-patch` | 只生成配置和 `hooks.json`，不动 profile。 |
 | `--check` | 检查配置、登录、hook、在线会话、守护进程。 |
@@ -155,7 +169,7 @@ python3 <skills>/lark-terminal-bridge/scripts/lark_notify.py --test
 ↩️ 直接回复本条消息即可继续这个会话。
 ```
 
-- 短于 `min_seconds` 的回合不通知（默认 8 秒）；想每回合都收就设为 `0`。
+- 短于 `min_seconds` 的回合不通知；默认 `0`（每个回合都通知），调大可以过滤短回合。
 - 保护项：`stop_hook_active=true` 或非 Stop 事件会跳过；hook 命令带 `|| true`，失败只进日志、不阻塞 Stop。
 - 最后回复末尾可在 `notify.max_chars` 截断；完整内容在终端。
 
@@ -251,7 +265,7 @@ python3 <skills>/lark-terminal-bridge/scripts/inject_prompt.py \
 |---|---|---|
 | `owner.open_id` / `owner.name` | 当前 lark-cli 用户 | 通知接收人；也是默认允许的远程控制人。 |
 | `notify.enabled` | `true` | 是否发完成通知。 |
-| `notify.min_seconds` | `8` | 短于该耗时的回合不通知；`0` = 全部通知。 |
+| `notify.min_seconds` | `0` | 短于该耗时的回合不通知；`0` = 全部通知。 |
 | `notify.max_chars` | `800` | 最后回复摘要截断长度。 |
 | `notify.title` | `DSH 工作完成` | 通知首行标题。 |
 | `notify.chat_id` | 空 | 非空则发到这个 chat；空则发 owner 私聊。 |
