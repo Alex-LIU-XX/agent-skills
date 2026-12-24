@@ -53,19 +53,19 @@ Exit status: the command's exit status, or non-zero on setup failure.
 
 Examples:
   export <PASSWORD_ENV>=...   # read -rsp, do not write to disk/history
-  bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+  bash <skills>/univpn-git/push_via_vpn_ns.sh \
     --vpn-connect "$HOME/bin/<vpn-connect>" \
     --vpn-disconnect "$HOME/bin/<vpn-disconnect>" \
     --dns <internal-dns> --ssh-direct -- git push origin <branch>
 
   # Or load the password from a local chmod-600 file (never in argv/history):
-  bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+  bash <skills>/univpn-git/push_via_vpn_ns.sh \
     --vpn-pass-file "$HOME/.config/univpn/pass" \
     --vpn-connect "$HOME/bin/<vpn-connect>" \
     --dns <internal-dns> --ssh-direct -- git push origin <branch>
 
   # clone an internal repository into <repo-dir>
-  bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+  bash <skills>/univpn-git/push_via_vpn_ns.sh \
     --vpn-connect "$HOME/bin/<vpn-connect>" \
     --vpn-disconnect "$HOME/bin/<vpn-disconnect>" \
     --ssh-direct --workdir <parent-dir> \

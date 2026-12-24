@@ -1,12 +1,12 @@
 ---
-name: univpn-git-push
+name: univpn-git
 description: 容器/沙箱里没有 CAP_NET_ADMIN 或 /dev/net/tun 时，用用户命名空间 + slirp4netns 在容器内拉起 Sangfor UniVPN，再覆盖 SSH ProxyCommand，通过 VPN 执行 git clone / fetch / pull / push 等内网 Git 操作；含权限判定、VPN 认证与残留进程清理、内网 DNS 恢复、600 权限凭据文件加载、大仓库 clone 与分支选择，以及 push 被拒后的 fetch/rebase。当用户说「git clone 内网 GitLab 失败」「git pull/push 内网 GitLab 失败」「VPN 连不上」「UniVPN 报 Failed to enable network extension」「没有 /dev/net/tun」「连接 VPN 后 git 还是 Connection refused / 域名解析不了」「push 被拒绝」时使用。
 ---
 
-# univpn-git-push：无 TUN 权限容器里的内网 Git clone / pull / push
+# univpn-git：无 TUN 权限容器里的内网 Git clone / pull / push
 
 > 本技能集合下的 skill 之一，总览见 [`../README.md`](../README.md)。本目录：`SKILL.md` + `push_via_vpn_ns.sh`。
-> 目录名与脚本名沿用历史名称；脚本实际执行任意命令，`clone` / `fetch` / `pull` / `push` / `ls-remote` 都适用。
+> 目录名已改为 `univpn-git`（覆盖通用 Git 操作），脚本名 `push_via_vpn_ns.sh` 沿用历史名称；脚本实际执行任意命令，`clone` / `fetch` / `pull` / `push` / `ls-remote` 都适用。
 > 下文 `<skills>` 表示本集合在宿主仓库里的位置；`<vpn-iface>`、`<vpn-dns>`、`<git-host>` 等占位符见第 6 节。
 
 **一句话**：容器里没有 `CAP_NET_ADMIN`，VPN 客户端建不了 TUN 网卡；那就用 `unshare -Urn` 开一个有权限的子网络空间，让父命名空间的 `slirp4netns` 给它接上出网口，再在子空间里连 VPN、跑 `git clone` / `git pull` / `git push`。
@@ -104,7 +104,7 @@ export <PASSWORD_ENV>
 
 ```bash
 cd /root/workspace/starvla
-bash /root/workspace/agent-skills/univpn-git-push/push_via_vpn_ns.sh \
+bash /root/workspace/agent-skills/univpn-git/push_via_vpn_ns.sh \
   --vpn-connect "$HOME/bin/univpn-connect.sh" \
   --vpn-disconnect "$HOME/bin/univpn-disconnect.sh" \
   --vpn-cleanup 'pkill -x UniVPNCS || true' \
@@ -119,7 +119,7 @@ bash /root/workspace/agent-skills/univpn-git-push/push_via_vpn_ns.sh \
 通用模板（换其它仓库/分支时改参数）：
 
 ```bash
-bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+bash <skills>/univpn-git/push_via_vpn_ns.sh \
   --vpn-connect "$HOME/bin/<vpn-connect>" \
   --vpn-disconnect "$HOME/bin/<vpn-disconnect>" \
   --vpn-cleanup 'pkill -x UniVPNCS || true' \
@@ -146,7 +146,7 @@ bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
 
 ```bash
 cd <parent-dir>
-bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+bash <skills>/univpn-git/push_via_vpn_ns.sh \
   --vpn-connect "$HOME/bin/<vpn-connect>" \
   --vpn-disconnect "$HOME/bin/<vpn-disconnect>" \
   --vpn-cleanup 'pkill -x UniVPNCS || true' \
@@ -191,17 +191,17 @@ git checkout -b <branch> --track origin/<branch>
 ```bash
 # 在仓库目录里直接跑
 cd <repo-dir>
-bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+bash <skills>/univpn-git/push_via_vpn_ns.sh \
   --vpn-connect "$HOME/bin/<vpn-connect>" --vpn-iface <vpn-iface> --ssh-direct \
   -- git pull --ff-only
 
 # 或者不 cd，用 --workdir（会先校验目录，再连 VPN）
-bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+bash <skills>/univpn-git/push_via_vpn_ns.sh \
   --vpn-connect "$HOME/bin/<vpn-connect>" --vpn-iface <vpn-iface> --ssh-direct \
   --workdir <repo-dir> -- git fetch origin
 
 # push 某个分支
-bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+bash <skills>/univpn-git/push_via_vpn_ns.sh \
   --vpn-connect "$HOME/bin/<vpn-connect>" --vpn-iface <vpn-iface> --ssh-direct \
   --workdir <repo-dir> -- git push origin <branch>
 ```
@@ -214,7 +214,7 @@ bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
 
 ```bash
 # 在 VPN 内拉取（也可以本地先 fetch 完再退出）
-bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+bash <skills>/univpn-git/push_via_vpn_ns.sh \
   --vpn-connect "$HOME/bin/<vpn-connect>" --vpn-iface <vpn-iface> \
   --dns <vpn-dns> --workdir <repo-dir> -- git fetch origin
 
@@ -268,7 +268,7 @@ clone 成功时最后一行输出应类似 `Resolving deltas: 100% (...), done.`
 
 ## 3. 脚本参数速查
 
-`bash <skills>/univpn-git-push/push_via_vpn_ns.sh --help` 可随时查看完整说明。
+`bash <skills>/univpn-git/push_via_vpn_ns.sh --help` 可随时查看完整说明。
 
 | 参数 | 环境变量 | 说明 |
 |---|---|---|
