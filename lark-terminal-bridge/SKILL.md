@@ -1,6 +1,6 @@
 ---
 name: lark-terminal-bridge
-description: "把 DSH 终端里的 AI 会话与飞书打通：回合结束自动发飞书完成通知；可用飞书私聊远程给运行中的 DSH 会话发指令，回复完成通知可继续同一会话。当用户说「工作完成发飞书」「飞书通知我」「终端跑完了发消息」「用飞书控制终端」「飞书远程指挥 AI」「在飞书里继续这个任务」时使用。"
+description: "把 DSH 终端里的 AI 会话与飞书打通：回合结束自动发飞书完成通知；可用飞书私聊远程给运行中的 DSH 会话发指令，回复完成通知可继续同一会话。当用户说「启用飞书通知」「开启飞书远程控制」「工作完成发飞书」「飞书通知我」「终端跑完了发消息」「用飞书控制终端」「飞书远程指挥 AI」「在飞书里继续这个任务」时使用。"
 ---
 
 # lark-terminal-bridge：DSH 终端 ↔ 飞书
@@ -17,6 +17,19 @@ description: "把 DSH 终端里的 AI 会话与飞书打通：回合结束自动
 6. **只支持文本**（`text` / `post`）。图片、文件、语音不会转发；飞书消息也**不会**当 shell 执行，只会作为对话提示词交给 DSH。
 7. **安装会修改 DSH profile 补丁**。DSH 可能 live reload；先确认当前可以重开会话，安装后按提示重启。不要在重要长任务运行时安装。
 8. **平台范围：macOS / Linux（POSIX）**。TUI 注入走 Unix domain socket，Windows 不支持。
+
+## 0.5 语言指令入口（用户不需要敲命令）
+
+用户只需要说一句话；加载本 skill 后按下面执行，**不要把一长串 python 命令丢回给用户**：
+
+| 用户说 | 你应该做 |
+|---|---|
+| 「启用飞书通知」「开启完成通知」「安装这个 skill」 | 运行 `scripts/setup.py`（可带 `--workspace <当前工作区>`、`--min-seconds`），确认 `setup.py --check` 通过；明确告知需要重启 DSH 才生效。若当前有会话会 live reload，先说明可能重启当前会话。 |
+| 「开启远程控制」「用飞书远程指挥」 | 未安装则先运行 `setup.py`；再运行 `remote_control.py --daemon`，并用 `--status` 确认；让用户在飞书私聊机器人发 `!ping`。 |
+| 「关闭远程控制」 | 运行 `remote_control.py --stop`；用户要彻底停用通知 hook 时再运行 `setup.py --uninstall`。 |
+| 「为什么没收到通知」 | 运行 `setup.py --check`，看 `logs/notify.log` / `logs/remote.err`，按 §7 排障；不要把命令丢给用户自己查。 |
+
+执行 setup 前提醒：会改 DSH profile 的 `cordis.patch.yml`，可能需要重启当前会话。除非用户明确要求，不要用 `--force` 重写已有配置。hook 在 DSH 启动时读取，**重启是硬性的**。
 
 ## 1. 它由什么组成
 
