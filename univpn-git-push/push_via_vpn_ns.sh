@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# push_via_vpn_ns.sh — run a command (default: git push) inside a fresh
-# user+net namespace after connecting a TUN-based VPN.
+# push_via_vpn_ns.sh — run a command (default: git push inside a git repo)
+# inside a fresh user+net namespace after connecting a TUN-based VPN.
 #
+# Works for git clone / fetch / pull / push / ls-remote and any other command.
 # Why: in containers without CAP_NET_ADMIN, the VPN client cannot create its
 # TUN interface. `unshare -Urn` gives CAP_NET_ADMIN inside a new netns, and
 # slirp4netns from the parent netns supplies the external connectivity.
@@ -14,8 +15,9 @@ usage() {
 Usage:
   push_via_vpn_ns.sh --vpn-connect <cmd> [options] [-- <command...>]
 
-Runs <command...> (default: git push) inside a fresh user+net namespace with
-slirp4netns networking, after --vpn-connect succeeds.
+Runs <command...> (default: git push, only inside a git repository) inside a
+fresh user+net namespace with slirp4netns networking, after --vpn-connect
+succeeds. Any git command works, e.g. clone / fetch / pull / push / ls-remote.
 
 Options:
   --vpn-connect <cmd>     Command that connects the VPN (required). It runs inside
@@ -28,25 +30,34 @@ Options:
                           (default: cnem_vnic; use '' to skip the check).
   --dns <ip>              Temporarily point /etc/resolv.conf at this DNS server
                           while the command runs (restored on exit).
+  --workdir <dir>         Run the command in <dir> (must exist; validated before
+                          the VPN is connected).
   --slirp-iface <name>    TAP name created by slirp4netns (default: tap0).
   --wait <sec>            Max seconds to wait for the TAP interface (default: 30).
-  --ssh-direct            Set GIT_SSH_COMMAND to `ssh -o ProxyCommand=none
-                          -o StrictHostKeyChecking=accept-new`, bypassing a
-                          dead local ProxyCommand once the VPN is up.
+  --ssh-direct            Set GIT_SSH_COMMAND to bypass a dead local
+                          ProxyCommand (accept-new host key + SSH keepalive)
+                          once the VPN is up.
   -h, --help              Show this help.
 
 Environment:
-  VPN_CONNECT, VPN_DISCONNECT, VPN_CLEANUP, VPN_IFACE, VPN_DNS, SLIRP_IFACE,
-  VPN_WAIT_SEC, VPN_SSH_DIRECT (1/0). CLI options override these.
+  VPN_CONNECT, VPN_DISCONNECT, VPN_CLEANUP, VPN_IFACE, VPN_DNS, WORKDIR,
+  SLIRP_IFACE, VPN_WAIT_SEC, VPN_SSH_DIRECT (1/0). CLI options override these.
 
 Exit status: the command's exit status, or non-zero on setup failure.
 
-Example:
+Examples:
   export <PASSWORD_ENV>=...   # read -rsp, do not write to disk/history
   bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
     --vpn-connect "$HOME/bin/<vpn-connect>" \
     --vpn-disconnect "$HOME/bin/<vpn-disconnect>" \
     --dns <internal-dns> --ssh-direct -- git push origin <branch>
+
+  # clone an internal repository into <repo-dir>
+  bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+    --vpn-connect "$HOME/bin/<vpn-connect>" \
+    --vpn-disconnect "$HOME/bin/<vpn-disconnect>" \
+    --ssh-direct --workdir <parent-dir> \
+    -- git clone --progress git@<git-host>:<group>/<repo>.git <repo-dir>
 EOF
 }
 
@@ -61,6 +72,7 @@ VPN_DISCONNECT="${VPN_DISCONNECT:-}"
 VPN_CLEANUP="${VPN_CLEANUP:-}"
 VPN_IFACE="${VPN_IFACE:-cnem_vnic}"
 VPN_DNS="${VPN_DNS:-}"
+WORKDIR="${WORKDIR:-}"
 SLIRP_IFACE="${SLIRP_IFACE:-tap0}"
 WAIT_SEC="${VPN_WAIT_SEC:-30}"
 SSH_DIRECT="${VPN_SSH_DIRECT:-0}"
@@ -75,6 +87,7 @@ while [ "$#" -gt 0 ]; do
     --vpn-cleanup) VPN_CLEANUP="${2:?missing value}"; shift 2 ;;
     --vpn-iface) VPN_IFACE="${2:?missing value}"; shift 2 ;;
     --dns) VPN_DNS="${2:?missing value}"; shift 2 ;;
+    --workdir) WORKDIR="${2:?missing value}"; shift 2 ;;
     --slirp-iface) SLIRP_IFACE="${2:?missing value}"; shift 2 ;;
     --wait) WAIT_SEC="${2:?missing value}"; shift 2 ;;
     --ssh-direct) SSH_DIRECT=1; shift ;;
@@ -85,11 +98,27 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-if [ "${#CMD[@]}" -eq 0 ]; then
-  CMD=(git push)
+SCRIPT="$(readlink -f "${BASH_SOURCE[0]}")"
+
+# Change directory only in the outer process; the inner namespace process
+# inherits the resulting cwd, so it must not cd a second time.
+if [ "$INNER" -ne 1 ] && [ -n "$WORKDIR" ]; then
+  if [ ! -d "$WORKDIR" ]; then
+    echo "error: --workdir '$WORKDIR' is not a directory" >&2
+    exit 2
+  fi
+  cd "$WORKDIR"
 fi
 
-SCRIPT="$(readlink -f "${BASH_SOURCE[0]}")"
+if [ "${#CMD[@]}" -eq 0 ]; then
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    CMD=(git push)
+  else
+    echo "error: no command given (default 'git push' only applies inside a git repository); pass -- <command...>" >&2
+    usage >&2
+    exit 2
+  fi
+fi
 
 if [ "$INNER" -ne 1 ]; then
   if [ -z "$VPN_CONNECT" ]; then
@@ -119,8 +148,17 @@ if [ "$INNER" -ne 1 ]; then
       wait "$child" 2>/dev/null || true
     fi
     if [ -f "$backup" ]; then
-      cp -a "$backup" /etc/resolv.conf 2>/dev/null || true
-      rm -f "$backup"
+      # Restore the pre-VPN file and drop any UniVPN DNS block left by the client.
+      if awk '
+        /^#UniVPN DNS Begin/ {skip=1; next}
+        /^#UniVPN DNS End/   {skip=0; next}
+        !skip {print}
+      ' "$backup" > "$backup.clean" 2>/dev/null && [ -s "$backup.clean" ]; then
+        cat "$backup.clean" > /etc/resolv.conf 2>/dev/null || true
+      else
+        cat "$backup" > /etc/resolv.conf 2>/dev/null || true
+      fi
+      rm -f "$backup.clean" "$backup"
     fi
   }
   trap cleanup_outer EXIT INT TERM
@@ -187,10 +225,10 @@ if [ -n "$VPN_DNS" ]; then
 fi
 
 if [ "$SSH_DIRECT" = "1" ]; then
-  export GIT_SSH_COMMAND="ssh -o ProxyCommand=none -o StrictHostKeyChecking=accept-new"
+  export GIT_SSH_COMMAND="ssh -o ProxyCommand=none -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -o ServerAliveCountMax=6"
 fi
 
-echo "== run: ${CMD[*]} ==" >&2
+echo "== run (cwd=$PWD): ${CMD[*]} ==" >&2
 set +e
 "${CMD[@]}"
 rc=$?
