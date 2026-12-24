@@ -156,6 +156,8 @@ python3 <skills>/lark-terminal-bridge/scripts/lark_notify.py --test
 - 保护项：`stop_hook_active=true` 或非 Stop 事件会跳过；hook 命令带 `|| true`，失败只进日志、不阻塞 Stop。
 - 最后回复末尾可在 `notify.max_chars` 截断；完整内容在终端。
 
+> 完成通知**没有常驻进程/守护进程**：它是 profile 级的 Stop hook，`dsh-tui` 启动时自动加载。安装一次后，每次开 `dsh-tui` 都会自动生效，不需要再手动启动任何服务。只有“收飞书消息并注入会话”的远程控制才需要 `remote_control.py --daemon`。
+
 ### 4.2 启动远程控制
 
 ```bash
