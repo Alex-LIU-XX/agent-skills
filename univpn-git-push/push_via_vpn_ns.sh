@@ -26,6 +26,11 @@ Options:
   --vpn-disconnect <cmd>  Optional command to disconnect the VPN on exit.
   --vpn-cleanup <cmd>     Optional extra cleanup command (e.g. pkill -x UniVPNCS)
                           run after --vpn-disconnect.
+  --vpn-pass-file <path>  Read the VPN password from a local absolute file into
+                          the env var named by --vpn-pass-env before connecting.
+                          The password never appears on the command line.
+  --vpn-pass-env <name>   Env var to receive --vpn-pass-file content; default
+                          UNIVPN_PASS.
   --vpn-iface <name>      VPN interface that must exist after connect
                           (default: cnem_vnic; use '' to skip the check).
   --dns <ip>              Temporarily point /etc/resolv.conf at this DNS server
@@ -41,7 +46,8 @@ Options:
 
 Environment:
   VPN_CONNECT, VPN_DISCONNECT, VPN_CLEANUP, VPN_IFACE, VPN_DNS, WORKDIR,
-  SLIRP_IFACE, VPN_WAIT_SEC, VPN_SSH_DIRECT (1/0). CLI options override these.
+  SLIRP_IFACE, VPN_WAIT_SEC, VPN_SSH_DIRECT (1/0), VPN_PASS_FILE, VPN_PASS_ENV.
+  CLI options override these.
 
 Exit status: the command's exit status, or non-zero on setup failure.
 
@@ -50,6 +56,12 @@ Examples:
   bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
     --vpn-connect "$HOME/bin/<vpn-connect>" \
     --vpn-disconnect "$HOME/bin/<vpn-disconnect>" \
+    --dns <internal-dns> --ssh-direct -- git push origin <branch>
+
+  # Or load the password from a local chmod-600 file (never in argv/history):
+  bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
+    --vpn-pass-file "$HOME/.config/univpn/pass" \
+    --vpn-connect "$HOME/bin/<vpn-connect>" \
     --dns <internal-dns> --ssh-direct -- git push origin <branch>
 
   # clone an internal repository into <repo-dir>
@@ -70,6 +82,8 @@ fi
 VPN_CONNECT="${VPN_CONNECT:-}"
 VPN_DISCONNECT="${VPN_DISCONNECT:-}"
 VPN_CLEANUP="${VPN_CLEANUP:-}"
+VPN_PASS_FILE="${VPN_PASS_FILE:-}"
+VPN_PASS_ENV="${VPN_PASS_ENV:-UNIVPN_PASS}"
 VPN_IFACE="${VPN_IFACE:-cnem_vnic}"
 VPN_DNS="${VPN_DNS:-}"
 WORKDIR="${WORKDIR:-}"
@@ -85,6 +99,8 @@ while [ "$#" -gt 0 ]; do
     --vpn-connect) VPN_CONNECT="${2:?missing value}"; shift 2 ;;
     --vpn-disconnect) VPN_DISCONNECT="${2:?missing value}"; shift 2 ;;
     --vpn-cleanup) VPN_CLEANUP="${2:?missing value}"; shift 2 ;;
+    --vpn-pass-file) VPN_PASS_FILE="${2:?missing value}"; shift 2 ;;
+    --vpn-pass-env) VPN_PASS_ENV="${2:?missing value}"; shift 2 ;;
     --vpn-iface) VPN_IFACE="${2:?missing value}"; shift 2 ;;
     --dns) VPN_DNS="${2:?missing value}"; shift 2 ;;
     --workdir) WORKDIR="${2:?missing value}"; shift 2 ;;
@@ -125,6 +141,26 @@ if [ "$INNER" -ne 1 ]; then
     echo "error: --vpn-connect is required" >&2
     usage >&2
     exit 2
+  fi
+  if [ -n "$VPN_PASS_FILE" ]; then
+    case "$VPN_PASS_FILE" in
+      /*) ;;
+      *) echo "error: --vpn-pass-file must be an absolute path" >&2; exit 2 ;;
+    esac
+    if [ ! -r "$VPN_PASS_FILE" ]; then
+      echo "error: VPN password file '$VPN_PASS_FILE' is not readable" >&2
+      exit 2
+    fi
+    case "$VPN_PASS_ENV" in
+      ''|[0-9]*|*[!A-Za-z0-9_]*)
+        echo "error: invalid --vpn-pass-env '$VPN_PASS_ENV' (must be a shell identifier)" >&2
+        exit 2 ;;
+    esac
+    perm="$(stat -c '%a' "$VPN_PASS_FILE" 2>/dev/null || echo '?')"
+    case "$perm" in
+      400|600) ;;
+      *) echo "warning: VPN password file permission is $perm; recommend chmod 600" >&2 ;;
+    esac
   fi
   for cmd in unshare slirp4netns; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -211,6 +247,20 @@ cleanup_inner() {
   fi
 }
 trap cleanup_inner EXIT INT TERM
+
+if [ -n "$VPN_PASS_FILE" ]; then
+  if [ ! -r "$VPN_PASS_FILE" ]; then
+    echo "error: VPN password file '$VPN_PASS_FILE' is not readable" >&2
+    exit 1
+  fi
+  pass_value="$(<"$VPN_PASS_FILE")"
+  if [ -z "$pass_value" ]; then
+    echo "error: VPN password file '$VPN_PASS_FILE' is empty" >&2
+    exit 1
+  fi
+  export "${VPN_PASS_ENV}=${pass_value}"
+  unset pass_value
+fi
 
 echo "== vpn connect ==" >&2
 bash -c "$VPN_CONNECT"

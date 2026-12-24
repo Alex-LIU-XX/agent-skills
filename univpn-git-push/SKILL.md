@@ -1,6 +1,6 @@
 ---
 name: univpn-git-push
-description: 容器/沙箱里没有 CAP_NET_ADMIN 或 /dev/net/tun 时，用用户命名空间 + slirp4netns 在容器内拉起 Sangfor UniVPN，再覆盖 SSH ProxyCommand，通过 VPN 执行 git clone / fetch / pull / push 等内网 Git 操作；含权限判定、VPN 认证与残留进程清理、内网 DNS 恢复、大仓库 clone 与分支选择，以及 push 被拒后的 fetch/rebase。当用户说「git clone 内网 GitLab 失败」「git pull/push 内网 GitLab 失败」「VPN 连不上」「UniVPN 报 Failed to enable network extension」「没有 /dev/net/tun」「连接 VPN 后 git 还是 Connection refused / 域名解析不了」「push 被拒绝」时使用。
+description: 容器/沙箱里没有 CAP_NET_ADMIN 或 /dev/net/tun 时，用用户命名空间 + slirp4netns 在容器内拉起 Sangfor UniVPN，再覆盖 SSH ProxyCommand，通过 VPN 执行 git clone / fetch / pull / push 等内网 Git 操作；含权限判定、VPN 认证与残留进程清理、内网 DNS 恢复、600 权限凭据文件加载、大仓库 clone 与分支选择，以及 push 被拒后的 fetch/rebase。当用户说「git clone 内网 GitLab 失败」「git pull/push 内网 GitLab 失败」「VPN 连不上」「UniVPN 报 Failed to enable network extension」「没有 /dev/net/tun」「连接 VPN 后 git 还是 Connection refused / 域名解析不了」「push 被拒绝」时使用。
 ---
 
 # univpn-git-push：无 TUN 权限容器里的内网 Git clone / pull / push
@@ -18,7 +18,7 @@ description: 容器/沙箱里没有 CAP_NET_ADMIN 或 /dev/net/tun 时，用用�
 | 1 | **先分清是认证问题还是权限问题** | 日志已出现 `Successful login.`、随后 `Failed to enable network extension.` → 密码没错，是父 netns 没有 `CAP_NET_ADMIN`，不要反复重试密码（会锁 AD 账号） |
 | 2 | **`slirp4netns` 必须跑在父 netns**，通过 PID 挂到子 netns | 在子 netns 里直接跑 `slirp4netns`，它自己的出网 socket 也会绕回 tap，最后连接超时 |
 | 3 | **一个 VPN 客户端只能跑一个** | 上次失败的 `UniVPNCS` 没清干净时会报 `Client has been running, you can not run this program again.`；先杀残留再连 |
-| 4 | **密码只放环境变量** | 不写进脚本、文件、命令历史、commit；用 `read -rsp` 读入后 `export` |
+| 4 | **密码只放环境变量或本机 600 权限凭据文件** | 推荐 `--vpn-pass-file "$HOME/.config/univpn/pass"` 读入环境变量（或 helper 自己读取）；不写进脚本、仓库、命令历史、commit；日志里不要回显 |
 | 5 | **VPN 起来后要绕开失效的本机 SSH 代理** | `~/.ssh/config` 里 `ProxyCommand ... connect_proxy.py` 指向的本地端口没监听时，即使 VPN 已通 SSH 也会 `Connection refused`；用 `--ssh-direct` 或显式 `GIT_SSH_COMMAND` |
 | 6 | **`/etc/resolv.conf` 是被所有命名空间共享的** | 子空间里改 DNS，父空间立刻受影响；脚本退出时恢复原文件。UniVPN 断开后可能残留 `#UniVPN DNS Begin ... #UniVPN DNS END` 块，脚本会一并清理；手工跑要自己删 |
 | 7 | **`git clone` 失败不会留下半成品目录** | clone 被中断/超时会删掉目标目录，重试只能从头来；大仓库先 `--progress` 看总量、给足时间并后台跑，必要时用 `--depth 1` / `--filter=blob:none` |
@@ -79,7 +79,19 @@ getent hosts <git-host> || echo "DNS fail"
 
 ### 2.1 准备凭据
 
-按 VPN 客户端要求的变量名，把密码读入环境变量（下面 `<PASSWORD_ENV>` 换成实际变量名）：
+按 VPN 客户端要求的变量名，把密码读入环境变量（下面 `<PASSWORD_ENV>` 换成实际变量名）。推荐把密码存成本机 600 权限文件，**不要**放进仓库、脚本或命令行历史：
+
+```bash
+# 一次性写入（输入不回显，也不进 shell history）
+install -d -m 700 "$HOME/.config/univpn"
+read -rsp 'VPN password: ' p; echo
+printf '%s' "$p" > "$HOME/.config/univpn/pass"; unset p
+chmod 600 "$HOME/.config/univpn/pass"
+```
+
+之后脚本用 `--vpn-pass-file` 读取该文件并自动 `export` 到环境变量（默认 `UNIVPN_PASS`，可用 `--vpn-pass-env` 改）；凭据不会出现在命令行参数里。本仓库的 `~/bin/univpn-connect.sh` 也会在 `UNIVPN_PASS` 未设置时自动读 `~/.config/univpn/pass`。
+
+临时用环境变量也可以：
 
 ```bash
 read -rsp 'VPN password: ' <PASSWORD_ENV>; echo
@@ -88,7 +100,23 @@ export <PASSWORD_ENV>
 
 ### 2.2 一条命令完成：连 VPN → 内网 DNS → 执行 Git 命令
 
-在仓库根目录执行（或在任意目录用命令中的 `--workdir` 指定目录）：
+在本项目仓库根目录执行（本环境实测可用的完整命令）：
+
+```bash
+cd /root/workspace/starvla
+bash /root/workspace/agent-skills/univpn-git-push/push_via_vpn_ns.sh \
+  --vpn-connect "$HOME/bin/univpn-connect.sh" \
+  --vpn-disconnect "$HOME/bin/univpn-disconnect.sh" \
+  --vpn-cleanup 'pkill -x UniVPNCS || true' \
+  --vpn-iface cnem_vnic \
+  --dns 10.10.210.1 \
+  --vpn-pass-file "$HOME/.config/univpn/pass" \
+  --ssh-direct \
+  --workdir /root/workspace/starvla \
+  -- git push origin dev/Alex_ali_h200
+```
+
+通用模板（换其它仓库/分支时改参数）：
 
 ```bash
 bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
@@ -97,18 +125,20 @@ bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
   --vpn-cleanup 'pkill -x UniVPNCS || true' \
   --vpn-iface <vpn-iface> \
   --dns <vpn-dns> \
+  --vpn-pass-file "$HOME/.config/univpn/pass" \
   --ssh-direct \
   -- <git-command...>
 ```
 
 `--dns` 不是必填：如果 VPN 客户端连接时会自动改写 `/etc/resolv.conf`，先省略它，用 `-- getent hosts <git-host>` 或直接跑 git 命令验证；解析不了再加。不写最后的命令时，脚本只在 Git 仓库内默认执行 `git push`，否则报错要求显式传命令。
 
-脚本内部做四件事：
+脚本内部做五件事：
 
 1. 用 `unshare -Urn` 启动子进程（新的 user + net namespace）。
 2. 父进程用 `slirp4netns --userns-path=/proc/<child>/ns/user <child> tap0` 给子空间接出网口；子进程等 `tap0` 出现。
-3. 子空间内执行 `--vpn-connect`，检查 `--vpn-iface` 已创建；有 `--dns` 时临时写 `/etc/resolv.conf`。
-4. 运行命令；退出时执行 `--vpn-disconnect` / `--vpn-cleanup`，父进程杀掉 `slirp4netns` 并恢复 `/etc/resolv.conf`。
+3. 若传了 `--vpn-pass-file`，把 600 权限文件内容读入环境变量；随后在子空间内执行 `--vpn-connect`，检查 `--vpn-iface` 已创建；有 `--dns` 时临时写 `/etc/resolv.conf`。
+4. 在子空间内运行命令；退出时子空间执行 `--vpn-disconnect` / `--vpn-cleanup`。
+5. 父进程在子进程退出后杀掉 `slirp4netns` 并恢复 `/etc/resolv.conf`（同时清理 UniVPN DNS 残留块）。
 
 ### 2.3 clone 内网仓库
 
@@ -121,6 +151,7 @@ bash <skills>/univpn-git-push/push_via_vpn_ns.sh \
   --vpn-disconnect "$HOME/bin/<vpn-disconnect>" \
   --vpn-cleanup 'pkill -x UniVPNCS || true' \
   --vpn-iface <vpn-iface> \
+  --vpn-pass-file "$HOME/.config/univpn/pass" \
   --ssh-direct \
   -- git clone --progress git@<git-host>:<group>/<repo>.git <repo-dir>
 ```
@@ -245,6 +276,8 @@ clone 成功时最后一行输出应类似 `Resolving deltas: 100% (...), done.`
 | `--vpn-disconnect <cmd>` | `VPN_DISCONNECT` | 退出时断开 VPN 的命令 |
 | `--vpn-cleanup <cmd>` | `VPN_CLEANUP` | 断开后额外清理（如 `pkill -x UniVPNCS`） |
 | `--vpn-iface <name>` | `VPN_IFACE` | 连接后必须存在的 VPN 网卡；默认 `cnem_vnic`，传 `''` 跳过检查 |
+| `--vpn-pass-file <path>` | `VPN_PASS_FILE` | 从本机绝对路径文件读密码到环境变量（文件应为 600；不经过命令行） |
+| `--vpn-pass-env <name>` | `VPN_PASS_ENV` | 存放密码的环境变量名；默认 `UNIVPN_PASS` |
 | `--dns <ip>` | `VPN_DNS` | 命令运行期间临时使用的内网 DNS |
 | `--workdir <dir>` | `WORKDIR` | 命令运行目录；连 VPN 前先校验存在，适用于 clone 的父目录或已有仓库 |
 | `--slirp-iface <name>` | `SLIRP_IFACE` | slirp 创建的 TAP 名，默认 `tap0` |
@@ -290,17 +323,18 @@ clone 成功时最后一行输出应类似 `Resolving deltas: 100% (...), done.`
 | 用内网 GitLab 的 HTTPS zip 包代替 clone | 没有 `.git` 历史和远端配置，不能 pull/push；同样需要先连 VPN，只适合只读快照 |
 | 强推覆盖远端提交 | 共享分支上会抹掉别人的提交；用 fetch + rebase 保留远端历史 |
 
-## 6. 项目约定（按你的环境填写，填完删掉本段说明）
+## 6. 项目约定（已按本机环境填写）
 
 | 项 | 本项目的值 |
 |---|---|
-| 内网 Git 主机 | `<git-host>` |
-| VPN 连接命令 | `$HOME/bin/<vpn-connect>` |
-| VPN 断开 / 清理命令 | `$HOME/bin/<vpn-disconnect>` / `<vpn-cleanup>` |
-| VPN 网卡名 | `<vpn-iface>`（如 `cnem_vnic`） |
-| 内网 DNS | `<vpn-dns>` |
-| SSH 配置里是否要绕过 `ProxyCommand` | `<yes/no>`，对应端口 `<local-proxy-port>` |
-| 默认推送分支 | `<branch>` |
-| 常用仓库地址 | `git@<git-host>:<group>/<repo>.git` |
-| clone 的默认父目录 | `<parent-dir>` |
-| 凭据环境变量名 | `<PASSWORD_ENV>` |
+| 内网 Git 主机 | `gitlab.zerith.com` |
+| VPN 连接命令 | `$HOME/bin/univpn-connect.sh` |
+| VPN 断开 / 清理命令 | `$HOME/bin/univpn-disconnect.sh` / `pkill -x UniVPNCS \|\| true` |
+| VPN 网卡名 | `cnem_vnic` |
+| 内网 DNS | `10.10.210.1` |
+| SSH 配置里是否要绕过 `ProxyCommand` | 是，死代理端口 `127.0.0.1:64500`（用 `--ssh-direct` 绕过） |
+| 默认推送分支 | `dev/Alex_ali_h200` |
+| 常用仓库地址 | `git@gitlab.zerith.com:researchteam/starvla.git` |
+| clone 的默认父目录 | `/root/workspace` |
+| 凭据环境变量名 | `UNIVPN_PASS` |
+| 本机凭据文件（推荐，chmod 600） | `$HOME/.config/univpn/pass` |
